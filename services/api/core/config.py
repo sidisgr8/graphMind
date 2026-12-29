@@ -91,6 +91,13 @@ class Settings(BaseSettings):
     azure_openai_api_version: str = "2024-10-21"
     azure_openai_deployment: str = ""
 
+    # Provider-independent Embedding settings ("local" | "openai_compatible" | "azure_openai")
+    embedding_provider: Literal["local", "openai_compatible", "azure_openai"] = "local"
+    embedding_model: str = ""
+    embedding_api_key: str = ""
+    embedding_base_url: str = ""
+    azure_openai_embedding_deployment: str = ""
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

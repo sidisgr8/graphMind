@@ -15,7 +15,7 @@ from services.api.models.document import DocumentChunk
 from services.api.models.research import ProjectPaper, ResearchPaper
 from services.retrieval_engine.indexing.embeddings import (
     EmbeddingProvider,
-    HashedNGramEmbeddingProvider,
+    build_embedding_provider,
     cosine_similarity,
 )
 
@@ -106,7 +106,22 @@ def search_user_chunks(
 
     vector_scores: dict[str, float] = {}
     if mode in ("vector", "hybrid"):
-        embedder = embedding_provider or HashedNGramEmbeddingProvider()
+        if embedding_provider is None:
+            from services.api.core.config import get_settings
+
+            s = get_settings()
+            embedder = build_embedding_provider(
+                provider=s.embedding_provider,
+                model=s.embedding_model,
+                api_key=s.embedding_api_key or s.llm_api_key,
+                base_url=s.embedding_base_url or s.llm_base_url,
+                azure_endpoint=s.azure_openai_endpoint,
+                azure_api_key=s.azure_openai_api_key,
+                azure_deployment=s.azure_openai_embedding_deployment,
+                azure_api_version=s.azure_openai_api_version,
+            )
+        else:
+            embedder = embedding_provider
         query_vec = embedder.embed_texts([query])[0]
         for chunk in chunks:
             if not chunk.embedding_json:

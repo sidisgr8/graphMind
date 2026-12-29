@@ -511,3 +511,31 @@ export interface ReportItem {
   status: string;
   created_at: string;
 }
+
+export interface AgentInvestigationSummary {
+  id: string;
+  workflow_type: string;
+  query_text: string;
+  status: string;
+  selected_strategy: string;
+  escalated: boolean;
+  total_latency_ms: number;
+  created_at: string;
+}
+
+export interface AgentStepTrace {
+  id: string;
+  agent_name: string;
+  step_order: number;
+  status: string;
+  latency_ms: number;
+  input_summary: Record<string, unknown>;
+  output?: Record<string, unknown> | null;
+  error_message?: string | null;
+  created_at: string;
+}
+
+export interface InvestigationTraceResponse {
+  investigation: AgentInvestigationSummary;
+  steps: AgentStepTrace[];
+}

@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   MessageSquareText,
+  Network,
   Scale,
   SearchCode,
   Settings,
@@ -35,6 +36,7 @@ const NAV_ITEMS = [
   { to: "/gaps", label: "Research Gaps", icon: SearchCode, phase: 8 },
   { to: "/hypotheses", label: "Hypotheses", icon: Lightbulb, phase: 8 },
   { to: "/experiments", label: "Experiment Planner", icon: FlaskConical, phase: 8 },
+  { to: "/agents", label: "Agent Traces", icon: Network, phase: 7 },
   { to: "/reports", label: "Reports", icon: FileText, phase: 8 },
 ];
 

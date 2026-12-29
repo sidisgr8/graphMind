@@ -23,6 +23,7 @@ import { ReviewsPage } from "@/pages/ReviewsPage";
 import { GapsPage } from "@/pages/GapsPage";
 import { HypothesesPage } from "@/pages/HypothesesPage";
 import { ExperimentsPage } from "@/pages/ExperimentsPage";
+import { AgentsPage } from "@/pages/AgentsPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { useAuthStore } from "@/store/authStore";
@@ -59,6 +60,7 @@ export function App() {
           <Route path="/gaps" element={<GapsPage />} />
           <Route path="/hypotheses" element={<HypothesesPage />} />
           <Route path="/experiments" element={<ExperimentsPage />} />
+          <Route path="/agents" element={<AgentsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

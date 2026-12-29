@@ -15,7 +15,7 @@ from services.document_engine.storage import LocalPrivateStorage, StorageBackend
 from services.retrieval_engine.discovery.base import normalize_title
 from services.retrieval_engine.indexing.embeddings import (
     EmbeddingProvider,
-    HashedNGramEmbeddingProvider,
+    build_embedding_provider,
 )
 
 logger = get_logger("graphmind.pipeline")
@@ -48,7 +48,22 @@ def process_paper_file(
 ) -> PaperFile:
     """Execute full PDF ingestion pipeline for one stored PaperFile."""
     store = storage or LocalPrivateStorage()
-    emb = embedder or HashedNGramEmbeddingProvider()
+    if embedder is None:
+        from services.api.core.config import get_settings
+
+        s = get_settings()
+        emb = build_embedding_provider(
+            provider=s.embedding_provider,
+            model=s.embedding_model,
+            api_key=s.embedding_api_key or s.llm_api_key,
+            base_url=s.embedding_base_url or s.llm_base_url,
+            azure_endpoint=s.azure_openai_endpoint,
+            azure_api_key=s.azure_openai_api_key,
+            azure_deployment=s.azure_openai_embedding_deployment,
+            azure_api_version=s.azure_openai_api_version,
+        )
+    else:
+        emb = embedder
 
     paper_file = db.query(PaperFile).filter(PaperFile.id == file_id).first()
     if paper_file is None:

@@ -1,5 +1,6 @@
 import { getCookie } from "@/utils/helpers";
 import type {
+  AgentInvestigationSummary,
   ApiErrorPayload,
   AuthResponse,
   ChatSession,
@@ -15,6 +16,7 @@ import type {
   GraphEdgeDTO,
   GraphNodeDTO,
   HypothesisItem,
+  InvestigationTraceResponse,
   LibraryEntry,
   LiteratureReviewItem,
   PaginatedResponse,
@@ -431,5 +433,19 @@ export const api = {
     list: () => request<ReportItem[]>("/reports"),
     create: (body: { report_type: string; source_id?: string; title?: string }) =>
       request<ReportItem>("/reports", { method: "POST", body: JSON.stringify(body) }),
+  },
+  agents: {
+    listInvestigations: () => request<AgentInvestigationSummary[]>("/agents/investigations"),
+    getTrace: (id: string) =>
+      request<InvestigationTraceResponse>(`/agents/investigations/${id}/trace`),
+    investigate: (body: {
+      query: string;
+      workflow_type: "research_investigation" | "opportunity_discovery";
+      project_id?: string;
+    }) =>
+      request<{ investigation_id: string; status: string; steps_executed: string[] }>(
+        "/agents/investigate",
+        { method: "POST", body: JSON.stringify(body) }
+      ),
   },
 };
