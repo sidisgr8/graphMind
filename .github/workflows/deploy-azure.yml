@@ -1,0 +1,59 @@
+name: Deploy GraphMind to Azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options: [dev, prod]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC federated identity)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push API image to ACR
+        run: |
+          TAG=${{ github.sha }}
+          az acr build --registry "${{ vars.ACR_NAME }}" \
+            --image "graphmind-api:${TAG}" \
+            --file infrastructure/docker/api.Dockerfile .
+
+      - name: Update Container App revision
+        run: |
+          az containerapp update \
+            --name "ca-graphmind-${{ inputs.environment }}-api" \
+            --resource-group "rg-graphmind-${{ inputs.environment }}" \
+            --image "${{ vars.ACR_NAME }}.azurecr.io/graphmind-api:${{ github.sha }}"
+
+      - name: Build and publish frontend SPA to $web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+          az storage blob upload-batch \
+            --account-name "${{ vars.STORAGE_ACCOUNT_NAME }}" \
+            --destination '$web' \
+            --source dist \
+            --overwrite
+
+      - name: Smoke test health endpoints
+        run: |
+          API_URL="${{ vars.API_BASE_URL }}"
+          curl --fail --silent --show-error "${API_URL}/api/v1/health"
+          curl --fail --silent --show-error "${API_URL}/api/v1/health/ready"

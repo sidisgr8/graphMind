@@ -1,0 +1,7 @@
+environment       = "prod"
+location          = "eastus2"
+project_name      = "graphmind"
+postgres_sku_name = "GP_Standard_D2s_v3"
+acr_sku           = "Standard"
+search_sku        = "basic"
+# Supply postgres_admin_password via TF_VAR_postgres_admin_password / Key Vault.

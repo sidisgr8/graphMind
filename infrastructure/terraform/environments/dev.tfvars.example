@@ -1,0 +1,7 @@
+environment       = "dev"
+location          = "eastus2"
+project_name      = "graphmind"
+postgres_sku_name = "B_Standard_B1ms"
+acr_sku           = "Basic"
+search_sku        = "free"
+# Supply postgres_admin_password via TF_VAR_postgres_admin_password (never commit secrets).

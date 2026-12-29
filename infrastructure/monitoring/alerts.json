@@ -1,0 +1,28 @@
+{
+  "alerts": [
+    {
+      "name": "graphmind-api-5xx-spike",
+      "description": "Triggers when API HTTP 5xx responses exceed 5 in a 5-minute window.",
+      "severity": 1,
+      "metric": "Requests",
+      "filter": "statusCodeClass == 5xx",
+      "threshold": 5,
+      "window": "PT5M"
+    },
+    {
+      "name": "graphmind-api-latency-p95",
+      "description": "Triggers when API p95 latency exceeds 3000ms for 10 minutes.",
+      "severity": 2,
+      "metric": "ResponseTime",
+      "aggregation": "Percentile95",
+      "threshold_ms": 3000,
+      "window": "PT10M"
+    },
+    {
+      "name": "graphmind-ingestion-failures",
+      "description": "Triggers on document_processing_failed structured logs in Log Analytics.",
+      "severity": 2,
+      "kql_query": "ContainerAppConsoleLogs_CL | where Log_s has 'document_processing_failed' | summarize failures = count() by bin(TimeGenerated, 15m) | where failures > 0"
+    }
+  ]
+}

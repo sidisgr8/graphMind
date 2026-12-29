@@ -1,0 +1,157 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileText, Loader2, Trash2 } from "lucide-react";
+import { Badge, Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Input, Label } from "@/components/ui/Field";
+import { api, ApiError } from "@/services/api";
+
+export function ReviewsPage() {
+  const qc = useQueryClient();
+  const [topic, setTopic] = useState("");
+  const [depth, setDepth] = useState<"concise" | "standard" | "deep">("standard");
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const { data: reviews } = useQuery({ queryKey: ["reviews"], queryFn: api.reviews.list });
+
+  const createMutation = useMutation({
+    mutationFn: () => api.reviews.create({ topic: topic.trim(), depth }),
+    onSuccess: (created) => {
+      setError(null);
+      setTopic("");
+      setActiveId(created.id);
+      qc.invalidateQueries({ queryKey: ["reviews"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : "Generation failed."),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.reviews.remove(id),
+    onSuccess: (_, id) => {
+      if (activeId === id) setActiveId(null);
+      qc.invalidateQueries({ queryKey: ["reviews"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const active = (reviews || []).find((r) => r.id === activeId) || (reviews || [])[0] || null;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Synthesis</p>
+        <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Literature reviews</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Generate structured, citation-backed reviews from your collected papers.
+        </p>
+      </div>
+
+      <Card className="p-5">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (topic.trim().length >= 2) createMutation.mutate();
+          }}
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+        >
+          <div className="flex-1">
+            <Label htmlFor="rev-topic">Review topic</Label>
+            <Input
+              id="rev-topic"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="e.g., Adaptive GraphRAG for Reducing LLM Hallucinations"
+            />
+          </div>
+          <div>
+            <Label htmlFor="rev-depth">Depth</Label>
+            <select
+              id="rev-depth"
+              value={depth}
+              onChange={(e) => setDepth(e.target.value as typeof depth)}
+              className="flex h-9 rounded-md border border-line bg-surface px-3 text-sm text-ink"
+            >
+              <option value="concise">Concise</option>
+              <option value="standard">Standard</option>
+              <option value="deep">Deep</option>
+            </select>
+          </div>
+          <Button type="submit" disabled={createMutation.isPending || topic.trim().length < 2}>
+            {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Generate review
+          </Button>
+        </form>
+        {error && (
+          <p className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {error}
+          </p>
+        )}
+      </Card>
+
+      {(reviews || []).length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {(reviews || []).map((r) => (
+            <div
+              key={r.id}
+              className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs ${
+                active?.id === r.id
+                  ? "border-accent bg-accent-soft font-medium text-accent"
+                  : "border-line bg-surface text-ink-muted"
+              }`}
+            >
+              <button type="button" onClick={() => setActiveId(r.id)}>
+                {r.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteMutation.mutate(r.id)}
+                className="text-ink-subtle hover:text-red-700"
+                aria-label="Delete review"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {active ? (
+        <Card className="p-6 space-y-6">
+          <div className="border-b border-line pb-4">
+            <Badge tone="amber">Automated synthesis (not PRISMA systematic review)</Badge>
+            <h2 className="mt-2 font-serif text-2xl font-semibold text-ink">{active.title}</h2>
+            <p className="mt-1 text-xs text-ink-subtle">{active.disclaimer}</p>
+          </div>
+          {active.sections.map((sec) => (
+            <section key={sec.key} className="space-y-2">
+              <h3 className="font-serif text-lg font-medium text-ink">{sec.title}</h3>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-muted">
+                {sec.content_md}
+              </p>
+            </section>
+          ))}
+          <section className="border-t border-line pt-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
+              References ({active.references.length})
+            </h3>
+            <ul className="mt-2 space-y-1 text-xs text-ink-muted">
+              {active.references.map((ref, i) => (
+                <li key={i}>{ref}</li>
+              ))}
+            </ul>
+          </section>
+        </Card>
+      ) : (
+        <Card className="flex flex-col items-center justify-center px-6 py-12 text-center">
+          <FileText className="h-8 w-8 text-ink-subtle" />
+          <p className="mt-3 text-sm font-medium text-ink">No literature reviews yet</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Enter a topic above to synthesize papers in your Research Library.
+          </p>
+        </Card>
+      )}
+    </div>
+  );
+}

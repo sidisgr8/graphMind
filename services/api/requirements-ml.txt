@@ -1,0 +1,11 @@
+# Optional heavy ML & cloud SDK extras (install when enabling neural embeddings / Azure Search / Blob / LangGraph)
+sentence-transformers>=3.3.0
+torch>=2.5.0
+langchain>=0.3.0
+langgraph>=0.2.0
+neo4j>=5.27.0
+azure-search-documents>=11.5.0
+azure-storage-blob>=12.24.0
+azure-identity>=1.19.0
+pytesseract>=0.3.13
+Pillow>=11.0.0

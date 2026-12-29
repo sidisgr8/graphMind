@@ -1,0 +1,19 @@
+[project]
+name = "graphmind"
+version = "0.1.0"
+description = "AI-Powered Research Intelligence, Knowledge Discovery & Agentic GraphRAG Platform"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/backend"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["services/api/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]

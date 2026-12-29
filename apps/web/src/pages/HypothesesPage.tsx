@@ -1,0 +1,90 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { FlaskConical, Lightbulb, Loader2 } from "lucide-react";
+import { Badge, Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { api } from "@/services/api";
+
+export function HypothesesPage() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { data: hypotheses } = useQuery({
+    queryKey: ["hypotheses"],
+    queryFn: api.hypotheses.list,
+  });
+
+  const genMutation = useMutation({
+    mutationFn: () => api.hypotheses.generate({}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["hypotheses"] }),
+  });
+
+  const convertMutation = useMutation({
+    mutationFn: (hypothesisId: string) =>
+      api.experiments.create({ hypothesis_id: hypothesisId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["experiments"] });
+      navigate("/experiments");
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Ideation</p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Hypotheses</h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            Evidence-linked testable research hypotheses derived from your workspace gaps.
+          </p>
+        </div>
+        <Button onClick={() => genMutation.mutate()} disabled={genMutation.isPending}>
+          {genMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+          Generate hypotheses
+        </Button>
+      </div>
+
+      {(hypotheses || []).length === 0 ? (
+        <Card className="flex flex-col items-center justify-center px-6 py-14 text-center">
+          <Lightbulb className="h-8 w-8 text-ink-subtle" />
+          <p className="mt-3 text-sm font-medium text-ink">No hypotheses generated yet</p>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {(hypotheses || []).map((h) => (
+            <Card key={h.id} className="p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge tone="amber">{h.status}</Badge>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => convertMutation.mutate(h.id)}
+                  disabled={convertMutation.isPending}
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  Convert to experiment plan
+                </Button>
+              </div>
+              <p className="font-serif text-lg font-medium text-ink">{h.statement}</p>
+              <p className="text-xs text-ink-muted">{h.motivation}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {h.suggested_datasets.map((d) => (
+                  <Badge key={d} tone="accent">
+                    Dataset: {d}
+                  </Badge>
+                ))}
+                {h.evaluation_metrics.map((m) => (
+                  <Badge key={m} tone="teal">
+                    Metric: {m}
+                  </Badge>
+                ))}
+              </div>
+              <p className="rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
+                {h.novelty_warning}
+              </p>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
