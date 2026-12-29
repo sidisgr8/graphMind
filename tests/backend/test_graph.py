@@ -106,3 +106,46 @@ def test_graph_extraction_shared_entity_provenance_and_isolation(
         assert client.get(f"/api/v1/graph/edges/{hotpot_edges[0]['id']}").status_code == 404
     finally:
         client.app.dependency_overrides.pop(get_storage, None)  # type: ignore[attr-defined]
+
+
+def test_graph_extracts_concepts_from_imported_abstract_without_pdf(client: TestClient) -> None:
+    _, headers = register_user(client, email="abs.g@example.edu", full_name="Abs Graph")
+    proj = client.post(
+        "/api/v1/projects", headers=headers, json={"title": "Abstract Graph Study"}
+    ).json()
+    imp = client.post(
+        "/api/v1/discovery/import",
+        headers=headers,
+        json={
+            "project_id": proj["id"],
+            "papers": [
+                {
+                    "temp_id": "oa:W801",
+                    "title": "Hyper-RAG: Combating LLM Hallucinations",
+                    "abstract": (
+                        "Hyper-RAG combines GraphRAG and LLM retrieval on HotpotQA and improves "
+                        "accuracy over baselines. However, graph construction incurs high latency "
+                        "on large corpora."
+                    ),
+                    "authors": [{"name": "Ada Test"}],
+                    "publication_year": 2026,
+                    "is_open_access": True,
+                    "sources": ["openalex"],
+                }
+            ],
+        },
+    )
+    assert imp.status_code == 201
+
+    reb = client.post("/api/v1/graph/rebuild", headers=headers)
+    assert reb.status_code == 200
+
+    g = client.get("/api/v1/graph")
+    assert g.status_code == 200
+    types = {n["node_type"] for n in g.json()["nodes"]}
+    assert "Model" in types
+    assert "Dataset" in types
+    assert "Finding" in types
+    assert "Limitation" in types
+    methods = {e["extraction_method"] for e in g.json()["edges"]}
+    assert "abstract_extractive" in methods

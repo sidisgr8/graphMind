@@ -1,14 +1,235 @@
 """Entity normalization and structured relationship extraction with full provenance."""
 
+from __future__ import annotations
+
 import json
 import re
 from dataclasses import dataclass
 
 from services.api.models.document import PaperMetadata
 from services.api.models.research import ResearchPaper
-from services.document_engine.analyzer import StructuredPaperAnalysis
+from services.document_engine.analyzer import (
+    _KNOWN_DATASETS_RE,
+    _KNOWN_METRICS_RE,
+    _SENTENCE_SPLIT_RE,
+    StructuredPaperAnalysis,
+)
 
 _CANON_RE = re.compile(r"[^a-z0-9]+")
+_ABSTRACT_MODELS_RE = re.compile(
+    r"\b(Hyper-RAG|F-GraphRAG|QA-GraphRAG|LightRAG|GraphRAG|Adaptive\s+GraphRAG|"
+    r"GPT-4o?|GPT-3\.5|LLaMA-?\d?|Llama-?\d?|Gemini(?:\s+[\d.]+)?|Claude|"
+    r"BERT|RoBERTa|DeBERTa|T5|BART|BM25|DPR|ColBERT|RAG|Transformer|"
+    r"Cross-Encoder|Bi-Encoder|GNN|Graph\s+Neural\s+Networks?|ResNet|ViT|"
+    r"Hypergraph|LLM|Large\s+Language\s+Models?)\b",
+    re.IGNORECASE,
+)
+_FINDING_KW = (
+    "outperform",
+    "improve",
+    "achiev",
+    "reduc",
+    "demonstrat",
+    "show that",
+    "higher accuracy",
+    "maintain",
+    "fewer tokens",
+)
+_LIMITATION_KW = (
+    "limitation",
+    "drawback",
+    "fail",
+    "failure",
+    "constraint",
+    "cost",
+    "latency",
+    "sensitive",
+    "hallucinat",
+    "noise",
+    "bias",
+    "compression",
+    "loses",
+    "challenge",
+    "bottleneck",
+)
+
+
+def _norm_model_label(raw: str) -> str:
+    cleaned = re.sub(r"\s+", " ", raw.strip())
+    low = cleaned.lower()
+    canonical_map = {
+        "llm": "LLM",
+        "large language model": "LLM",
+        "large language models": "LLM",
+        "rag": "RAG",
+        "graphrag": "GraphRAG",
+        "lightrag": "LightRAG",
+        "hyper-rag": "Hyper-RAG",
+        "f-graphrag": "F-GraphRAG",
+        "qa-graphrag": "QA-GraphRAG",
+        "adaptive graphrag": "Adaptive GraphRAG",
+        "bm25": "BM25",
+        "gnn": "GNN",
+        "graph neural network": "GNN",
+        "graph neural networks": "GNN",
+        "hypergraph": "Hypergraph",
+        "bert": "BERT",
+        "roberta": "RoBERTa",
+        "deberta": "DeBERTa",
+        "dpr": "DPR",
+        "colbert": "ColBERT",
+        "bart": "BART",
+        "t5": "T5",
+        "vit": "ViT",
+        "resnet": "ResNet",
+    }
+    return canonical_map.get(low, cleaned)
+
+
+def _extract_from_abstract(
+    paper: ResearchPaper,
+    paper_key: str,
+) -> tuple[list[ExtractedNode], list[ExtractedEdge]]:
+    """Deterministically extract grounded entities from title + abstract when no PDF exists."""
+    nodes: list[ExtractedNode] = []
+    edges: list[ExtractedEdge] = []
+    text = f"{paper.title}. {paper.abstract or ''}".strip()
+    if not text or len(text) < 25:
+        return nodes, edges
+
+    seen_models: set[str] = set()
+    for match in _ABSTRACT_MODELS_RE.finditer(text):
+        label = _norm_model_label(match.group(0))
+        mkey = canonicalize(label)
+        if mkey in seen_models:
+            continue
+        seen_models.add(mkey)
+        nodes.append(ExtractedNode(node_type="Model", canonical_key=mkey, label=label))
+        edges.append(
+            ExtractedEdge(
+                source_type="Paper",
+                source_key=paper_key,
+                target_type="Model",
+                target_key=mkey,
+                relation_type="USES_METHOD",
+                source_paper_id=paper.id,
+                evidence_snippet=f"Mentioned in title/abstract: {label}",
+                confidence=0.78,
+                extraction_method="abstract_extractive",
+            )
+        )
+        if len(seen_models) >= 6:
+            break
+
+    seen_datasets: set[str] = set()
+    for match in _KNOWN_DATASETS_RE.finditer(text):
+        label = match.group(0)
+        dkey = canonicalize(label)
+        if dkey in seen_datasets:
+            continue
+        seen_datasets.add(dkey)
+        nodes.append(ExtractedNode(node_type="Dataset", canonical_key=dkey, label=label))
+        edges.append(
+            ExtractedEdge(
+                source_type="Paper",
+                source_key=paper_key,
+                target_type="Dataset",
+                target_key=dkey,
+                relation_type="EVALUATED_ON",
+                source_paper_id=paper.id,
+                evidence_snippet=f"Dataset mentioned in abstract: {label}",
+                confidence=0.80,
+                extraction_method="abstract_extractive",
+            )
+        )
+
+    seen_metrics: set[str] = set()
+    for match in _KNOWN_METRICS_RE.finditer(text):
+        label = match.group(0)
+        mkey = canonicalize(label)
+        if mkey in seen_metrics:
+            continue
+        seen_metrics.add(mkey)
+        nodes.append(ExtractedNode(node_type="Metric", canonical_key=mkey, label=label))
+        edges.append(
+            ExtractedEdge(
+                source_type="Paper",
+                source_key=paper_key,
+                target_type="Metric",
+                target_key=mkey,
+                relation_type="EVALUATED_ON",
+                source_paper_id=paper.id,
+                evidence_snippet=f"Metric mentioned in abstract: {label}",
+                confidence=0.78,
+                extraction_method="abstract_extractive",
+            )
+        )
+
+    # Extract up to 1 concise finding & 1 concise limitation verbatim from the abstract
+    if paper.abstract:
+        sentences = [
+            s.strip().replace("\n", " ")
+            for s in _SENTENCE_SPLIT_RE.split(paper.abstract.strip())
+            if 30 <= len(s.strip()) <= 320
+        ]
+        found_finding = False
+        found_lim = False
+        for sent in sentences:
+            low = sent.lower()
+            if not found_finding and any(k in low for k in _FINDING_KW):
+                found_finding = True
+                fkey = canonicalize(f"{paper.id}-abs-f-0")
+                nodes.append(
+                    ExtractedNode(
+                        node_type="Finding",
+                        canonical_key=fkey,
+                        label=sent[:110],
+                        paper_id=paper.id,
+                        properties={"full_statement": sent},
+                    )
+                )
+                edges.append(
+                    ExtractedEdge(
+                        source_type="Paper",
+                        source_key=paper_key,
+                        target_type="Finding",
+                        target_key=fkey,
+                        relation_type="REPORTS_FINDING",
+                        source_paper_id=paper.id,
+                        evidence_snippet=sent[:400],
+                        confidence=0.74,
+                        extraction_method="abstract_extractive",
+                    )
+                )
+            elif not found_lim and any(k in low for k in _LIMITATION_KW):
+                found_lim = True
+                lkey = canonicalize(f"{paper.id}-abs-l-0")
+                nodes.append(
+                    ExtractedNode(
+                        node_type="Limitation",
+                        canonical_key=lkey,
+                        label=sent[:110],
+                        paper_id=paper.id,
+                        properties={"full_statement": sent},
+                    )
+                )
+                edges.append(
+                    ExtractedEdge(
+                        source_type="Paper",
+                        source_key=paper_key,
+                        target_type="Limitation",
+                        target_key=lkey,
+                        relation_type="IDENTIFIES_LIMITATION",
+                        source_paper_id=paper.id,
+                        evidence_snippet=sent[:400],
+                        confidence=0.72,
+                        extraction_method="abstract_extractive",
+                    )
+                )
+            if found_finding and found_lim:
+                break
+
+    return nodes, edges
 
 
 def canonicalize(text: str) -> str:
@@ -114,7 +335,7 @@ def extract_paper_graph(
                 )
             )
 
-    # Structured analysis entities & provenance relationships
+    # Structured analysis entities & provenance relationships (or grounded abstract fallback)
     if metadata and metadata.structured_analysis_json:
         try:
             analysis = StructuredPaperAnalysis.model_validate_json(
@@ -122,8 +343,10 @@ def extract_paper_graph(
             )
         except Exception:
             analysis = None
+    else:
+        analysis = None
 
-        if analysis is not None:
+    if analysis is not None:
             for model in analysis.models_or_algorithms[:10]:
                 mkey = canonicalize(model)
                 nodes.append(ExtractedNode(node_type="Model", canonical_key=mkey, label=model))
@@ -226,5 +449,9 @@ def extract_paper_graph(
                         extraction_method="analysis_structured",
                     )
                 )
+    else:
+        abs_nodes, abs_edges = _extract_from_abstract(paper, paper_key)
+        nodes.extend(abs_nodes)
+        edges.extend(abs_edges)
 
     return nodes, edges
