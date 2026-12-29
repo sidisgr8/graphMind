@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     # Storage
     storage_backend: Literal["local", "azure_blob"] = "local"
     local_storage_path: str = "./data/storage"
+    azure_storage_connection_string: str = ""
+    azure_storage_container_raw: str = "papers-raw"
     max_upload_size_mb: int = 50
 
     # OAuth (optional)
@@ -88,6 +90,16 @@ class Settings(BaseSettings):
     azure_openai_api_key: str = ""
     azure_openai_api_version: str = "2024-10-21"
     azure_openai_deployment: str = ""
+
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        url = value.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url.removeprefix("postgres://")
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url.removeprefix("postgresql://")
+        return url
 
     @field_validator("cors_origins")
     @classmethod

@@ -1,4 +1,4 @@
-"""Private file storage abstraction (local disk for dev, Azure Blob Storage adapter ready)."""
+"""Private file storage abstraction (local disk for dev, Azure Blob Storage for production)."""
 
 import re
 from pathlib import Path
@@ -61,3 +61,48 @@ class LocalPrivateStorage:
         target = self._resolve(key)
         if target.exists():
             target.unlink()
+
+
+class AzureBlobStorage:
+    """Private Azure Blob Storage backend backed by connection string."""
+
+    backend_name = "azure_blob"
+
+    def __init__(self, connection_string: str, container_name: str = "papers-raw") -> None:
+        from azure.storage.blob import BlobServiceClient  # type: ignore[import-not-found]
+
+        self._client = BlobServiceClient.from_connection_string(connection_string)
+        self._container = self._client.get_container_client(container_name)
+        if not self._container.exists():
+            self._container.create_container()
+
+    def put_bytes(self, key: str, data: bytes) -> str:
+        clean_key = key.lstrip("/\\").replace("\\", "/")
+        blob = self._container.get_blob_client(clean_key)
+        blob.upload_blob(data, overwrite=True)
+        return clean_key
+
+    def get_bytes(self, key: str) -> bytes:
+        clean_key = key.lstrip("/\\").replace("\\", "/")
+        blob = self._container.get_blob_client(clean_key)
+        return blob.download_blob().readall()
+
+    def delete(self, key: str) -> None:
+        clean_key = key.lstrip("/\\").replace("\\", "/")
+        blob = self._container.get_blob_client(clean_key)
+        if blob.exists():
+            blob.delete_blob()
+
+
+def build_storage_backend(
+    backend: str,
+    local_root: str = "./data/storage",
+    azure_connection_string: str = "",
+    azure_container: str = "papers-raw",
+) -> StorageBackend:
+    if backend == "azure_blob" and azure_connection_string:
+        return AzureBlobStorage(
+            connection_string=azure_connection_string,
+            container_name=azure_container,
+        )
+    return LocalPrivateStorage(local_root)

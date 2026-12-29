@@ -51,7 +51,7 @@ from services.api.schemas.documents import (
 from services.document_engine.analyzer import StructuredPaperAnalysis, analyze_paper_extractive
 from services.document_engine.extractor import extract_pdf_document
 from services.document_engine.pipeline import process_paper_file
-from services.document_engine.storage import LocalPrivateStorage
+from services.document_engine.storage import StorageBackend, build_storage_backend
 from services.document_engine.validator import PDFValidationError, validate_pdf_upload
 from services.retrieval_engine.discovery.base import normalize_title
 from services.retrieval_engine.indexing.index import search_user_chunks
@@ -59,19 +59,24 @@ from services.retrieval_engine.indexing.index import search_user_chunks
 router = APIRouter(tags=["documents"])
 
 
-def get_storage() -> LocalPrivateStorage:
+def get_storage() -> StorageBackend:
     settings = get_settings()
-    return LocalPrivateStorage(settings.local_storage_path)
+    return build_storage_backend(
+        backend=settings.storage_backend,
+        local_root=settings.local_storage_path,
+        azure_connection_string=settings.azure_storage_connection_string,
+        azure_container=settings.azure_storage_container_raw,
+    )
 
 
-def _run_ingestion_background(file_id: str, job_id: str, storage_root: str) -> None:
+def _run_ingestion_background(file_id: str, job_id: str) -> None:
     db = SessionLocal()
     try:
         process_paper_file(
             db=db,
             file_id=file_id,
             job_id=job_id,
-            storage=LocalPrivateStorage(storage_root),
+            storage=get_storage(),
         )
     finally:
         db.close()
@@ -105,7 +110,7 @@ async def upload_pdfs(
     project_id: str | None = Form(default=None),
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: StorageBackend = Depends(get_storage),
 ) -> UploadBatchResponse:
     settings = get_settings()
     if project_id:
@@ -234,7 +239,6 @@ async def upload_pdfs(
                 _run_ingestion_background,
                 paper_file.id,
                 job.id,
-                settings.local_storage_path,
             )
 
         uploaded_count += 1
@@ -276,7 +280,7 @@ def download_paper_file(
     paper_id: str,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: StorageBackend = Depends(get_storage),
 ) -> Response:
     paper_file = (
         db.query(PaperFile)
@@ -304,7 +308,7 @@ def retry_paper_processing(
     background_tasks: BackgroundTasks,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: StorageBackend = Depends(get_storage),
 ) -> ProcessingJobResponse:
     settings = get_settings()
     paper_file = (
@@ -344,7 +348,6 @@ def retry_paper_processing(
             _run_ingestion_background,
             paper_file.id,
             job.id,
-            settings.local_storage_path,
         )
 
     return ProcessingJobResponse.model_validate(job)
@@ -384,7 +387,7 @@ def regenerate_paper_analysis(
     paper_id: str,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
-    storage: LocalPrivateStorage = Depends(get_storage),
+    storage: StorageBackend = Depends(get_storage),
 ) -> PaperAnalysisResponse:
     paper_file = (
         db.query(PaperFile)
