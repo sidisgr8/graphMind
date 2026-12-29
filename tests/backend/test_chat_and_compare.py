@@ -271,3 +271,61 @@ def test_chat_handles_llm_http_error_without_overflow(client: TestClient) -> Non
         assert len(am["citations"]) == 1
     finally:
         client.app.dependency_overrides.pop(get_llm_client, None)  # type: ignore[attr-defined]
+
+
+def test_comparison_populates_rich_fields_from_imported_abstracts(client: TestClient) -> None:
+    _, headers = register_user(client, email="cmp.abs@example.edu", full_name="Cmp Abs")
+    proj = client.post(
+        "/api/v1/projects", headers=headers, json={"title": "Compare Abstract Study"}
+    ).json()
+    imp = client.post(
+        "/api/v1/discovery/import",
+        headers=headers,
+        json={
+            "project_id": proj["id"],
+            "papers": [
+                {
+                    "temp_id": "oa:W901",
+                    "title": "QA-GraphRAG: Query-Adaptive Plug-and-Play Retrieval",
+                    "abstract": (
+                        "Large Language Models (LLMs) suffer from hallucinations. "
+                        "We propose QA-GraphRAG, a plug-and-play framework that adapts graph "
+                        "retrieval to query complexity and improves accuracy on HotpotQA."
+                    ),
+                    "authors": [{"name": "Author One"}],
+                    "publication_year": 2026,
+                    "is_open_access": True,
+                    "sources": ["openalex"],
+                },
+                {
+                    "temp_id": "oa:W902",
+                    "title": "F-GraphRAG: Preserving Fine-Grained Facts",
+                    "abstract": (
+                        "GraphRAG can exhibit a failure pattern due to semantic compression. "
+                        "We introduce a granularity-aware extractor that outperforms GraphRAG "
+                        "by 12.6% in accuracy while using fewer tokens."
+                    ),
+                    "authors": [{"name": "Author Two"}],
+                    "publication_year": 2026,
+                    "is_open_access": True,
+                    "sources": ["openalex"],
+                },
+            ],
+        },
+    )
+    assert imp.status_code == 201
+    pids = [item["paper_id"] for item in imp.json()["items"]]
+
+    comp = client.post("/api/v1/comparisons", headers=headers, json={"paper_ids": pids})
+    assert comp.status_code == 201
+    body = comp.json()
+    assert body["title"] == "QA-GraphRAG vs F-GraphRAG"
+
+    rows = {r["dimension"]: r["cells"] for r in body["matrix"]["rows"]}
+    assert rows["methodology"][0]["source_type"] == "metadata_abstract"
+    assert "plug-and-play" in rows["methodology"][0]["value"].lower()
+    assert "GraphRAG" in rows["models"][1]["value"]
+    assert "accuracy" in rows["metrics"][0]["value"].lower()
+    assert "failure pattern" in rows["limitations"][1]["value"].lower()
+    assert "12.6%" in rows["findings"][1]["value"]
+    assert "Upload and process PDF" not in str(body["matrix"])

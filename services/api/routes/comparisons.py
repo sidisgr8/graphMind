@@ -16,6 +16,7 @@ from services.api.schemas.chat import ComparisonCreateRequest, ComparisonRespons
 from services.api.schemas.common import MessageResponse
 from services.report_engine.comparison import (
     ComparisonMatrix,
+    _short_paper_name,
     build_comparison_matrix,
     serialize_comparison_warnings,
 )
@@ -92,9 +93,9 @@ def create_comparison(
     meta_map = {m.paper_id: m for m in meta_rows}
     matrix = build_comparison_matrix(ordered_papers, meta_map)
 
-    default_title = (
-        f"Comparison: {ordered_papers[0].title[:40]} vs {ordered_papers[1].title[:40]}"
-    )
+    names = [_short_paper_name(p.title) for p in ordered_papers[:3]]
+    suffix = f" (+{len(ordered_papers) - 3} more)" if len(ordered_papers) > 3 else ""
+    default_title = f"{' vs '.join(names)}{suffix}"
     title = payload.title or default_title
     comp = PaperComparison(
         owner_id=auth.user.id,

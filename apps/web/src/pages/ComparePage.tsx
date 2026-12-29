@@ -195,13 +195,26 @@ export function ComparePage() {
                   <tr key={row.dimension} className="align-top">
                     <td className="bg-paper/40 px-4 py-3 font-medium text-ink">{row.label}</td>
                     {row.cells.map((cell) => (
-                      <td key={cell.paper_id} className="px-4 py-3 leading-relaxed text-ink-muted">
-                        <p>{cell.value}</p>
-                        {cell.page_refs.length > 0 && (
+                      <td
+                        key={cell.paper_id}
+                        className={`px-4 py-3 leading-relaxed ${
+                          cell.source_type === "missing"
+                            ? "italic text-ink-subtle"
+                            : "text-ink-muted"
+                        }`}
+                      >
+                        <p className={cell.source_type === "missing" ? "" : "text-ink/90"}>
+                          {cell.value}
+                        </p>
+                        {cell.page_refs.length > 0 ? (
                           <span className="mt-1 inline-block font-mono text-[10px] text-ink-subtle">
-                            p.{cell.page_refs.join(", ")}
+                            PDF · p.{cell.page_refs.join(", ")}
                           </span>
-                        )}
+                        ) : cell.source_type === "metadata_abstract" ? (
+                          <span className="mt-1 inline-block font-mono text-[10px] text-ink-subtle">
+                            From abstract
+                          </span>
+                        ) : null}
                       </td>
                     ))}
                   </tr>
