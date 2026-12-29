@@ -87,7 +87,8 @@ if ($UseAcr) {
 }
 
 Write-Host "Deploying Container App ($AppName) with persistent /app/data mount..." -ForegroundColor Cyan
-$YamlPath = Join-Path $env:TEMP "graphmind-containerapp.yaml"
+$TempDir = if ($env:TEMP) { $env:TEMP } else { [System.IO.Path]::GetTempPath() }
+$YamlPath = Join-Path $TempDir "graphmind-containerapp.yaml"
 az containerapp create `
     --name $AppName `
     --resource-group $ResourceGroup `
