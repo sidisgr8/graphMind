@@ -18,3 +18,18 @@
     @apply outline-2 outline-offset-2 outline-accent;
   }
 }
+
+.react-flow__controls-button {
+  background: #ffffff !important;
+  color: #131820 !important;
+  border-bottom: 1px solid #e4e2dc !important;
+}
+
+.react-flow__controls-button svg {
+  fill: #131820 !important;
+}
+
+.react-flow__attribution {
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #525d6e !important;
+}

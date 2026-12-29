@@ -19,25 +19,25 @@ export function DashboardPage() {
       label: "Research projects",
       value: data?.counts.projects ?? 0,
       icon: FolderKanban,
-      note: "Live database count",
+      note: "Active & archived",
     },
     {
       label: "Papers collected",
       value: data?.counts.papers_collected ?? 0,
       icon: BookOpen,
-      note: "Phase 2–3 ingestion",
+      note: "Imported & uploaded",
     },
     {
       label: "AI investigations",
       value: data?.counts.investigations ?? 0,
       icon: Search,
-      note: "Phase 4+ GraphRAG",
+      note: "Grounded answers",
     },
     {
       label: "Reports & reviews",
       value: (data?.counts.literature_reviews ?? 0) + (data?.counts.reports ?? 0),
       icon: FileText,
-      note: "Phase 8 synthesis",
+      note: "Reviews & exports",
     },
   ];
 

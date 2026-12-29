@@ -282,7 +282,14 @@ export function GraphPage() {
               }}
             >
               <Background color="#E4E2DC" gap={20} />
-              <Controls />
+              <Controls
+                style={{
+                  backgroundColor: "#FFFFFF",
+                  border: "1px solid #E4E2DC",
+                  borderRadius: 6,
+                  color: "#131820",
+                }}
+              />
               <MiniMap pannable zoomable />
             </ReactFlow>
           )}
@@ -322,7 +329,7 @@ export function GraphPage() {
                   onClick={() => expandMutation.mutate(selectedNode.id)}
                   disabled={expandMutation.isPending}
                 >
-                  Expand neighbours
+                  Expand neighbors
                 </Button>
                 {selectedNode.paper_id && (
                   <Link to={`/papers/${selectedNode.paper_id}`}>
