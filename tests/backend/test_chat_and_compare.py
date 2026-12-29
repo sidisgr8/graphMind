@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import fitz
+import httpx
 from fastapi.testclient import TestClient
 
 from services.agent_engine.grounding import (
@@ -212,5 +213,61 @@ def test_chat_answers_from_imported_abstracts_without_pdf_and_greets(client: Tes
         assert len(am["citations"]) == 1
         assert "Hyper-RAG" in am["citations"][0]["paper_title"]
         assert "Abstract (metadata)" == am["citations"][0]["section_heading"]
+    finally:
+        client.app.dependency_overrides.pop(get_llm_client, None)  # type: ignore[attr-defined]
+
+
+def test_chat_handles_llm_http_error_without_overflow(client: TestClient) -> None:
+    class FailingLLMClient:
+        provider_name = "openai_compatible"
+
+        async def generate_text(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+            req = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+            res = httpx.Response(404, request=req, json={"error": "model not found"})
+            raise httpx.HTTPStatusError("404 Not Found", request=req, response=res)
+
+    client.app.dependency_overrides[get_llm_client] = lambda: FailingLLMClient()  # type: ignore[attr-defined]
+    try:
+        _, headers = register_user(client, email="llm.err@example.edu", full_name="LLM Err")
+        proj = client.post(
+            "/api/v1/projects", headers=headers, json={"title": "Error Fallback Study"}
+        ).json()
+        imp = client.post(
+            "/api/v1/discovery/import",
+            headers=headers,
+            json={
+                "project_id": proj["id"],
+                "papers": [
+                    {
+                        "temp_id": "oa:W404",
+                        "title": "F-GraphRAG: Reducing Hallucinations",
+                        "abstract": (
+                            "F-GraphRAG evaluates hallucination reduction and notes latency "
+                            "limitations during retrieval."
+                        ),
+                        "authors": [{"name": "Test Author"}],
+                        "publication_year": 2026,
+                        "is_open_access": True,
+                        "sources": ["openalex"],
+                    }
+                ],
+            },
+        )
+        assert imp.status_code == 201
+
+        ans = client.post(
+            "/api/v1/chat/message",
+            headers=headers,
+            json={
+                "question": "What latency limitations does F-GraphRAG report?",
+                "project_id": proj["id"],
+            },
+        )
+        assert ans.status_code == 200
+        am = ans.json()["assistant_message"]
+        assert am["generation_mode"].startswith("extractive_fallback (HTTPStatusError HTTP 404)")
+        assert len(am["generation_mode"]) <= 80
+        assert "HTTP 404" in am["content_md"]
+        assert len(am["citations"]) == 1
     finally:
         client.app.dependency_overrides.pop(get_llm_client, None)  # type: ignore[attr-defined]

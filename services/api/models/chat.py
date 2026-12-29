@@ -44,7 +44,7 @@ class ChatMessage(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     citations_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     retrieval_strategy: Mapped[str | None] = mapped_column(String(32), nullable=True)
     evidence_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    generation_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    generation_mode: Mapped[str | None] = mapped_column(String(80), nullable=True)
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     token_usage_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 

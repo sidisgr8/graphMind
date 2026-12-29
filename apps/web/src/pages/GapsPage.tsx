@@ -50,7 +50,7 @@ export function GapsPage() {
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             aria-label="Project scope"
-            className="h-9 rounded-md border border-line bg-surface px-3 text-sm text-ink"
+            className="h-9 max-w-[260px] truncate rounded-md border border-line bg-surface px-3 text-sm text-ink"
           >
             <option value="">Entire library</option>
             {(projectsData?.items || []).map((p) => (

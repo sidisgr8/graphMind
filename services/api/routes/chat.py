@@ -361,14 +361,24 @@ async def send_message(
             }
             citations = verified_citations
         except Exception as exc:
-            logger.warning("llm_generation_failed", provider=llm.provider_name, error=str(exc))
+            err_tag = type(exc).__name__
+            status_hint = ""
+            if hasattr(exc, "response") and getattr(exc, "response", None) is not None:
+                code = getattr(exc.response, "status_code", None)
+                if code:
+                    status_hint = f" HTTP {code}"
+            logger.warning(
+                "llm_generation_failed",
+                provider=llm.provider_name,
+                error=str(exc)[:300],
+            )
             answer_md, citations, evidence_status = synthesize_extractive_answer(
                 payload.question, hits
             )
-            generation_mode = f"extractive_fallback ({type(exc).__name__})"
+            generation_mode = f"extractive_fallback ({err_tag}{status_hint})"[:80]
             answer_md = (
-                f"*Note: LLM call failed ({type(exc).__name__}); showing verified source excerpts "
-                f"instead.*\n\n{answer_md}"
+                f"*Note: LLM call failed ({err_tag}{status_hint}); showing verified source "
+                f"excerpts instead.*\n\n{answer_md}"
             )
     else:
         answer_md, citations, evidence_status = synthesize_extractive_answer(payload.question, hits)
@@ -406,7 +416,7 @@ async def send_message(
         citations_json=json.dumps([c.model_dump() for c in citations]),
         retrieval_strategy=adaptive.final_strategy,
         evidence_status=evidence_status,
-        generation_mode=generation_mode,
+        generation_mode=generation_mode[:80],
         latency_ms=elapsed_ms,
         token_usage_json=json.dumps(token_usage) if token_usage else None,
     )

@@ -9,6 +9,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from services.api.models.document import DocumentChunk
@@ -86,10 +87,8 @@ def search_user_chunks(
     if paper_ids:
         q = q.filter(DocumentChunk.paper_id.in_(paper_ids))
     if project_id:
-        proj_paper_ids = (
-            db.query(ProjectPaper.paper_id)
-            .filter(ProjectPaper.owner_id == owner_id, ProjectPaper.project_id == project_id)
-            .subquery()
+        proj_paper_ids = select(ProjectPaper.paper_id).where(
+            ProjectPaper.owner_id == owner_id, ProjectPaper.project_id == project_id
         )
         q = q.filter(DocumentChunk.paper_id.in_(proj_paper_ids))
 
