@@ -176,32 +176,9 @@ def _extract_from_abstract(
         found_lim = False
         for sent in sentences:
             low = sent.lower()
-            if not found_finding and any(k in low for k in _FINDING_KW):
-                found_finding = True
-                fkey = canonicalize(f"{paper.id}-abs-f-0")
-                nodes.append(
-                    ExtractedNode(
-                        node_type="Finding",
-                        canonical_key=fkey,
-                        label=sent[:110],
-                        paper_id=paper.id,
-                        properties={"full_statement": sent},
-                    )
-                )
-                edges.append(
-                    ExtractedEdge(
-                        source_type="Paper",
-                        source_key=paper_key,
-                        target_type="Finding",
-                        target_key=fkey,
-                        relation_type="REPORTS_FINDING",
-                        source_paper_id=paper.id,
-                        evidence_snippet=sent[:400],
-                        confidence=0.74,
-                        extraction_method="abstract_extractive",
-                    )
-                )
-            elif not found_lim and any(k in low for k in _LIMITATION_KW):
+            is_lim = any(k in low for k in _LIMITATION_KW)
+            is_find = any(k in low for k in _FINDING_KW)
+            if not found_lim and is_lim:
                 found_lim = True
                 lkey = canonicalize(f"{paper.id}-abs-l-0")
                 nodes.append(
@@ -223,6 +200,31 @@ def _extract_from_abstract(
                         source_paper_id=paper.id,
                         evidence_snippet=sent[:400],
                         confidence=0.72,
+                        extraction_method="abstract_extractive",
+                    )
+                )
+            elif not found_finding and is_find:
+                found_finding = True
+                fkey = canonicalize(f"{paper.id}-abs-f-0")
+                nodes.append(
+                    ExtractedNode(
+                        node_type="Finding",
+                        canonical_key=fkey,
+                        label=sent[:110],
+                        paper_id=paper.id,
+                        properties={"full_statement": sent},
+                    )
+                )
+                edges.append(
+                    ExtractedEdge(
+                        source_type="Paper",
+                        source_key=paper_key,
+                        target_type="Finding",
+                        target_key=fkey,
+                        relation_type="REPORTS_FINDING",
+                        source_paper_id=paper.id,
+                        evidence_snippet=sent[:400],
+                        confidence=0.74,
                         extraction_method="abstract_extractive",
                     )
                 )

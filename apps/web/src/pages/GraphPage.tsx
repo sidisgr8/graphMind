@@ -1,16 +1,28 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Background,
   BackgroundVariant,
   Controls,
   MiniMap,
+  Panel,
   ReactFlow,
   type Edge,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { GitFork, RefreshCw, Search, Users, X } from "lucide-react";
+import {
+  Eye,
+  GitFork,
+  Hand,
+  Maximize2,
+  MousePointerClick,
+  RefreshCw,
+  Search,
+  Users,
+  X,
+} from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
@@ -70,7 +82,6 @@ function layoutGraph(
   subgraph: SubgraphResponse,
   selectedNodeId: string | null,
   selectedEdgeId: string | null,
-  hoveredNodeId: string | null,
   hoveredEdgeId: string | null
 ): { nodes: GraphEntityFlowNode[]; edges: Edge[] } {
   const nodeMap = new Map(subgraph.nodes.map((n) => [n.id, n]));
@@ -98,9 +109,9 @@ function layoutGraph(
     }
   }
 
-  // Classify non-paper nodes:
+  // Tier classification:
   // 1. Shared bridges (>= 2 papers) -> crisp centered grid ABOVE papers
-  // 2. Single-paper entities -> tidy 2-column or 1-column stack DIRECTLY UNDER their paper
+  // 2. Single-paper entities -> tidy 2-column stack DIRECTLY UNDER their paper
   // 3. Orphans -> compact bottom row
   const sharedBridges: GraphNodeDTO[] = [];
   const childrenByPaper = new Map<string, GraphNodeDTO[]>();
@@ -173,7 +184,6 @@ function layoutGraph(
       );
 
       let cy = currentRowY + 148;
-      // Place compact entities in a tidy 2-column sub-grid centered under the paper
       const subGapX = 212;
       const center = px + paperCardWidth / 2;
       for (let i = 0; i < compactChildren.length; i += 2) {
@@ -187,7 +197,6 @@ function layoutGraph(
           cy += Math.max(estimateNodeHeight(pair[0]), estimateNodeHeight(pair[1])) + 18;
         }
       }
-      // Place Findings/Limitations centered cleanly below
       for (const wc of wideChildren) {
         positions.set(wc.id, { x: center - 120, y: cy });
         cy += estimateNodeHeight(wc) + 18;
@@ -216,29 +225,27 @@ function layoutGraph(
     });
   }
 
-  // Compute ego-network highlight set from selection/hover
-  const focusNodeId = selectedNodeId || hoveredNodeId;
+  // Ego-network dimming ONLY on intentional click/selection (never flickers or sticks on hover!)
   const activeNodeSet = new Set<string>();
   const activeEdgeSet = new Set<string>();
-  if (focusNodeId && nodeMap.has(focusNodeId)) {
-    activeNodeSet.add(focusNodeId);
+  if (selectedNodeId && nodeMap.has(selectedNodeId)) {
+    activeNodeSet.add(selectedNodeId);
     for (const e of subgraph.edges) {
-      if (e.source_node_id === focusNodeId || e.target_node_id === focusNodeId) {
+      if (e.source_node_id === selectedNodeId || e.target_node_id === selectedNodeId) {
         activeNodeSet.add(e.source_node_id);
         activeNodeSet.add(e.target_node_id);
         activeEdgeSet.add(e.id);
       }
     }
-  } else if (selectedEdgeId || hoveredEdgeId) {
-    const eid = selectedEdgeId || hoveredEdgeId;
-    const edge = subgraph.edges.find((x) => x.id === eid);
+  } else if (selectedEdgeId) {
+    const edge = subgraph.edges.find((x) => x.id === selectedEdgeId);
     if (edge) {
       activeEdgeSet.add(edge.id);
       activeNodeSet.add(edge.source_node_id);
       activeNodeSet.add(edge.target_node_id);
     }
   }
-  const hasFocus = activeNodeSet.size > 0;
+  const hasSelection = activeNodeSet.size > 0;
 
   const rfNodes: GraphEntityFlowNode[] = subgraph.nodes.map((n) => {
     const isBridge = n.node_type !== "Paper" && (connectedPapers.get(n.id)?.size || 0) >= 2;
@@ -246,6 +253,8 @@ function layoutGraph(
     return {
       id: n.id,
       type: "entity",
+      draggable: false,
+      selectable: true,
       position: positions.get(n.id) || { x: 0, y: 0 },
       data: {
         label: n.label,
@@ -254,7 +263,7 @@ function layoutGraph(
         degree: isBridge ? connectedPapers.get(n.id)?.size || deg : deg,
         isSharedBridge: isBridge,
         selected: n.id === selectedNodeId,
-        dimmed: hasFocus && !activeNodeSet.has(n.id),
+        dimmed: hasSelection && !activeNodeSet.has(n.id),
       },
     };
   });
@@ -270,10 +279,10 @@ function layoutGraph(
         (connectedPapers.get(targetNode!.id)?.size || 0) >= 2;
       const accent =
         NODE_PALETTE[targetNode?.node_type || "Topic"]?.edge || "#64748B";
-      const isHighlighted = activeEdgeSet.has(e.id);
-      const dimmed = hasFocus && !isHighlighted;
+      const isSelected = activeEdgeSet.has(e.id);
+      const isHovered = e.id === hoveredEdgeId;
+      const dimmed = hasSelection && !isSelected && !isHovered;
 
-      // Flip direction visually for bridge edges so they cleanly flow Bridge(bottom) -> Paper(top)
       const source = isBridgeEdge ? e.target_node_id : e.source_node_id;
       const target = isBridgeEdge ? e.source_node_id : e.target_node_id;
 
@@ -282,8 +291,9 @@ function layoutGraph(
         source,
         target,
         type: "default",
-        animated: isHighlighted && !dimmed,
-        label: isHighlighted ? formatRelation(e.relation_type) : undefined,
+        interactionWidth: 20, // generous click target so edges are easy to click!
+        animated: isSelected,
+        label: isSelected || isHovered ? formatRelation(e.relation_type) : undefined,
         labelStyle: {
           fontSize: 10,
           fontWeight: 600,
@@ -291,14 +301,15 @@ function layoutGraph(
         },
         labelBgStyle: {
           fill: "#FFFFFF",
-          fillOpacity: 0.94,
+          fillOpacity: 0.96,
         },
-        labelBgPadding: [4, 2] as [number, number],
+        labelBgPadding: [5, 2] as [number, number],
         labelBgBorderRadius: 4,
         style: {
           stroke: accent,
-          strokeWidth: isHighlighted ? 2.4 : isBridgeEdge ? 1.8 : 1.3,
-          opacity: dimmed ? 0.12 : isHighlighted ? 1 : 0.52,
+          strokeWidth: isSelected ? 2.6 : isHovered ? 2.2 : isBridgeEdge ? 1.8 : 1.35,
+          opacity: dimmed ? 0.16 : isSelected || isHovered ? 1 : 0.58,
+          cursor: "pointer",
         },
       };
     });
@@ -308,13 +319,15 @@ function layoutGraph(
 
 export function GraphPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const flowRef = useRef<ReactFlowInstance<GraphEntityFlowNode, Edge> | null>(null);
+
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [includeAuthors, setIncludeAuthors] = useState(false);
   const [projectId, setProjectId] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedNode, setSelectedNode] = useState<GraphNodeDTO | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdgeDTO | null>(null);
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [focusedSubgraph, setFocusedSubgraph] = useState<SubgraphResponse | null>(null);
 
@@ -346,26 +359,23 @@ export function GraphPage() {
       setFocusedSubgraph(null);
       setSelectedNode(null);
       setSelectedEdge(null);
+      setHoveredEdgeId(null);
       queryClient.invalidateQueries({ queryKey: ["graph"] });
     },
   });
 
   const expandMutation = useMutation({
     mutationFn: (nodeId: string) => api.graph.neighbours(nodeId, 1),
-    onSuccess: (res) => setFocusedSubgraph(res),
+    onSuccess: (res) => {
+      setFocusedSubgraph(res);
+      setHoveredEdgeId(null);
+    },
   });
 
   const activeData = focusedSubgraph || subgraph || { nodes: [], edges: [], truncated: false };
   const { nodes: rfNodes, edges: rfEdges } = useMemo(
-    () =>
-      layoutGraph(
-        activeData,
-        selectedNode?.id || null,
-        selectedEdge?.id || null,
-        hoveredNodeId,
-        hoveredEdgeId
-      ),
-    [activeData, selectedNode?.id, selectedEdge?.id, hoveredNodeId, hoveredEdgeId]
+    () => layoutGraph(activeData, selectedNode?.id || null, selectedEdge?.id || null, hoveredEdgeId),
+    [activeData, selectedNode?.id, selectedEdge?.id, hoveredEdgeId]
   );
 
   const nodeById = useMemo(
@@ -397,10 +407,36 @@ export function GraphPage() {
     [rfNodes]
   );
 
+  const handleFitView = useCallback(() => {
+    flowRef.current?.fitView({ padding: 0.16, maxZoom: 1, duration: 280 });
+  }, []);
+
+  const handleShowAll = useCallback(() => {
+    setSelectedNode(null);
+    setSelectedEdge(null);
+    setHoveredEdgeId(null);
+    setFocusedSubgraph(null);
+    setTimeout(() => {
+      flowRef.current?.fitView({ padding: 0.16, maxZoom: 1, duration: 280 });
+    }, 30);
+  }, []);
+
+  // Press Escape at any time to clear selection / exit neighborhood focus and see all branches!
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleShowAll();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleShowAll]);
+
   const toggleType = (t: string) => {
     setFocusedSubgraph(null);
     setSelectedNode(null);
     setSelectedEdge(null);
+    setHoveredEdgeId(null);
     setSelectedTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
   };
 
@@ -411,11 +447,13 @@ export function GraphPage() {
     if (matches.length > 0) {
       setSelectedNode(matches[0]);
       setSelectedEdge(null);
+      setHoveredEdgeId(null);
       const nb = await api.graph.neighbours(matches[0].id, 1);
       setFocusedSubgraph(nb);
     }
   };
 
+  const hasFilterOrFocus = Boolean(selectedNode || selectedEdge || focusedSubgraph);
   const flowKey = `${projectId}-${(effectiveNodeTypes || ["ALL"]).join(",")}-${
     focusedSubgraph ? "focus" : "full"
   }-${activeData.nodes.length}`;
@@ -429,8 +467,8 @@ export function GraphPage() {
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Knowledge graph</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Shared concepts sit above papers as bridges; paper-specific methods, findings, and
-            limitations cluster directly below each source.
+            Shared concepts bridge papers above; methods, findings, and limitations sit below each
+            paper. Drag anywhere to pan, click to inspect, or press <kbd className="rounded border border-line bg-surface px-1 font-mono text-[11px]">Esc</kbd> to show all.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -440,15 +478,18 @@ export function GraphPage() {
             onClick={() => {
               setSelectedTypes([]);
               setFocusedSubgraph(null);
+              setSelectedNode(null);
+              setSelectedEdge(null);
               setIncludeAuthors((v) => !v);
             }}
           >
             <Users className="h-3.5 w-3.5" />
             {includeAuthors ? "Showing authors" : "Include authors"}
           </Button>
-          {focusedSubgraph && (
-            <Button size="sm" variant="secondary" onClick={() => setFocusedSubgraph(null)}>
-              Reset view
+          {hasFilterOrFocus && (
+            <Button size="sm" variant="secondary" onClick={handleShowAll}>
+              <Eye className="h-3.5 w-3.5" />
+              Show all
             </Button>
           )}
           <Button
@@ -487,6 +528,7 @@ export function GraphPage() {
               setFocusedSubgraph(null);
               setSelectedNode(null);
               setSelectedEdge(null);
+              setHoveredEdgeId(null);
               setProjectId(e.target.value);
             }}
             aria-label="Filter graph by project"
@@ -561,32 +603,104 @@ export function GraphPage() {
           ) : (
             <ReactFlow
               key={flowKey}
-              className="light"
+              className="light cursor-grab active:cursor-grabbing"
               style={{ colorScheme: "light", backgroundColor: "#FAF9F6" }}
               nodes={rfNodes}
               edges={rfEdges}
               nodeTypes={nodeTypes}
+              onInit={(instance) => {
+                flowRef.current = instance;
+              }}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              panOnDrag
+              zoomOnScroll
+              zoomOnDoubleClick={false}
+              selectionOnDrag={false}
+              elementsSelectable
               fitView
               fitViewOptions={{ padding: 0.16, maxZoom: 1 }}
               minZoom={0.2}
               maxZoom={1.8}
+              onMoveStart={() => {
+                // Prevent ghost edge highlights sticking while dragging/panning
+                setHoveredEdgeId(null);
+              }}
               onPaneClick={() => {
                 setSelectedNode(null);
                 setSelectedEdge(null);
+                setHoveredEdgeId(null);
               }}
               onNodeClick={(_, node) => {
-                setSelectedNode(nodeById.get(node.id) || null);
+                const clicked = nodeById.get(node.id) || null;
+                // Toggle off if clicking the already-selected node -> back to full view!
+                setSelectedNode((prev) => (prev?.id === clicked?.id ? null : clicked));
                 setSelectedEdge(null);
+                setHoveredEdgeId(null);
+              }}
+              onNodeDoubleClick={(_, node) => {
+                const clicked = nodeById.get(node.id);
+                if (!clicked) return;
+                if (clicked.node_type === "Paper" && clicked.paper_id) {
+                  navigate(`/papers/${clicked.paper_id}`);
+                } else {
+                  setSelectedNode(clicked);
+                  setSelectedEdge(null);
+                  expandMutation.mutate(clicked.id);
+                }
               }}
               onEdgeClick={(_, edge) => {
-                setSelectedEdge(edgeById.get(edge.id) || null);
+                const clicked = edgeById.get(edge.id) || null;
+                // Toggle off if clicking the already-selected edge -> back to full view!
+                setSelectedEdge((prev) => (prev?.id === clicked?.id ? null : clicked));
                 setSelectedNode(null);
+                setHoveredEdgeId(null);
               }}
-              onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
-              onNodeMouseLeave={() => setHoveredNodeId(null)}
               onEdgeMouseEnter={(_, edge) => setHoveredEdgeId(edge.id)}
               onEdgeMouseLeave={() => setHoveredEdgeId(null)}
             >
+              <Panel position="top-left">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-white/95 px-2.5 py-1.5 text-[11px] shadow-sm backdrop-blur">
+                  {hasFilterOrFocus ? (
+                    <>
+                      <span className="max-w-[200px] truncate font-medium text-ink">
+                        {selectedNode
+                          ? `${selectedNode.node_type}: ${selectedNode.label}`
+                          : selectedEdge
+                            ? formatRelation(selectedEdge.relation_type)
+                            : "Focused neighborhood"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleShowAll}
+                        className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[10.5px] font-semibold text-white transition-colors hover:opacity-90"
+                      >
+                        <Eye className="h-3 w-3" />
+                        Show all
+                      </button>
+                    </>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-ink-muted">
+                      <Hand className="h-3 w-3 text-ink-subtle" />
+                      Drag to pan
+                      <span className="text-line">·</span>
+                      <MousePointerClick className="h-3 w-3 text-ink-subtle" />
+                      Click to focus
+                    </span>
+                  )}
+                  <span className="text-line">|</span>
+                  <button
+                    type="button"
+                    onClick={handleFitView}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-ink-muted transition-colors hover:bg-paper hover:text-ink"
+                    title="Fit entire graph in view"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    Fit
+                  </button>
+                </div>
+              </Panel>
+
               <Background
                 variant={BackgroundVariant.Dots}
                 color="#D6D3CB"
@@ -625,17 +739,15 @@ export function GraphPage() {
             <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
               Provenance inspector
             </h2>
-            {(selectedNode || selectedEdge) && (
+            {hasFilterOrFocus && (
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedNode(null);
-                  setSelectedEdge(null);
-                }}
-                className="text-ink-subtle hover:text-ink"
-                aria-label="Clear selection"
+                onClick={handleShowAll}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                aria-label="Show all branches"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3 w-3" />
+                Show all
               </button>
             )}
           </div>
@@ -662,7 +774,7 @@ export function GraphPage() {
                     onClick={() => expandMutation.mutate(selectedNode.id)}
                     disabled={expandMutation.isPending}
                   >
-                    Expand neighbors
+                    Isolate neighborhood
                   </Button>
                   {selectedNode.paper_id && (
                     <Link to={`/papers/${selectedNode.paper_id}`}>
@@ -687,6 +799,7 @@ export function GraphPage() {
                           onClick={() => {
                             setSelectedNode(node);
                             setSelectedEdge(null);
+                            setHoveredEdgeId(null);
                           }}
                           className="flex w-full items-start gap-2 rounded-md border border-line bg-paper px-2.5 py-1.5 text-left transition-colors hover:border-accent/50 hover:bg-surface"
                         >
@@ -749,18 +862,25 @@ export function GraphPage() {
               </div>
             ) : (
               <div className="space-y-3 text-xs leading-relaxed text-ink-subtle">
-                <p>
-                  Hover any node to highlight its connections. Click a node to inspect linked
-                  papers and concepts, or click an edge to verify its source snippet.
-                </p>
-                <div className="rounded-md border border-line bg-paper p-2.5 text-[11px] text-ink-muted">
-                  <p className="font-medium text-ink">Tip for richer graphs</p>
-                  <p className="mt-1">
-                    Click <strong className="text-ink">Rebuild from library</strong> after updating
-                    to also extract models, datasets, metrics, findings, and limitations from
-                    imported paper abstracts.
-                  </p>
-                </div>
+                <p className="font-medium text-ink">How to explore</p>
+                <ul className="list-disc space-y-1.5 pl-4 text-[11.5px] text-ink-muted">
+                  <li>
+                    <strong className="text-ink">Drag anywhere</strong> (even over cards) to smoothly
+                    pan; scroll to zoom.
+                  </li>
+                  <li>
+                    <strong className="text-ink">Click</strong> a node or edge to highlight its
+                    connections. Click it again — or click empty space — to show all.
+                  </li>
+                  <li>
+                    <strong className="text-ink">Double-click</strong> a paper to open it, or a
+                    concept to isolate its neighborhood.
+                  </li>
+                  <li>
+                    Press <kbd className="rounded border border-line bg-paper px-1 font-mono text-[10px]">Esc</kbd>{" "}
+                    or <strong className="text-ink">Show all</strong> anytime to reset.
+                  </li>
+                </ul>
               </div>
             )}
           </div>

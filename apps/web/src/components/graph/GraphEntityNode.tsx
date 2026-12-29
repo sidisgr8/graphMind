@@ -112,14 +112,14 @@ export function GraphEntityNode({ data }: NodeProps<GraphEntityFlowNode>) {
         borderLeftWidth: isPaper ? 1.5 : 3.5,
         color: palette.text,
         width: isPaper ? 260 : isWide ? 240 : 196,
-        opacity: data.dimmed ? 0.22 : 1,
+        opacity: data.dimmed ? 0.32 : 1,
         boxShadow: data.selected
-          ? `0 0 0 2px ${palette.accent}40, 0 8px 20px rgba(15,23,42,0.12)`
+          ? `0 0 0 2.5px ${palette.accent}55, 0 10px 24px rgba(15,23,42,0.14)`
           : isPaper
             ? "0 4px 12px rgba(22,50,79,0.22)"
             : "0 1px 4px rgba(15,23,42,0.06)",
       }}
-      className="rounded-lg border px-3 py-2.5 transition-opacity duration-150"
+      className="cursor-pointer rounded-lg border px-3 py-2.5 transition-[opacity,box-shadow,border-color] duration-150 hover:shadow-md"
     >
       <Handle
         type="target"
