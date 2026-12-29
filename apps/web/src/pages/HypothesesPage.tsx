@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { FlaskConical, Lightbulb, Loader2 } from "lucide-react";
@@ -8,13 +9,19 @@ import { api } from "@/services/api";
 export function HypothesesPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [projectId, setProjectId] = useState("");
+
+  const { data: projectsData } = useQuery({
+    queryKey: ["projects", "hyp-select"],
+    queryFn: () => api.projects.list(),
+  });
   const { data: hypotheses } = useQuery({
     queryKey: ["hypotheses"],
     queryFn: api.hypotheses.list,
   });
 
   const genMutation = useMutation({
-    mutationFn: () => api.hypotheses.generate({}),
+    mutationFn: () => api.hypotheses.generate({ project_id: projectId || undefined }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hypotheses"] }),
   });
 
@@ -37,10 +44,25 @@ export function HypothesesPage() {
             Evidence-linked testable research hypotheses derived from your workspace gaps.
           </p>
         </div>
-        <Button onClick={() => genMutation.mutate()} disabled={genMutation.isPending}>
-          {genMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-          Generate hypotheses
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            aria-label="Project scope"
+            className="h-9 rounded-md border border-line bg-surface px-3 text-sm text-ink"
+          >
+            <option value="">Entire library</option>
+            {(projectsData?.items || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => genMutation.mutate()} disabled={genMutation.isPending}>
+            {genMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Generate hypotheses
+          </Button>
+        </div>
       </div>
 
       {(hypotheses || []).length === 0 ? (

@@ -4,19 +4,30 @@ import { FileText, Loader2, Trash2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
+import { MarkdownText } from "@/components/MarkdownText";
 import { api, ApiError } from "@/services/api";
 
 export function ReviewsPage() {
   const qc = useQueryClient();
   const [topic, setTopic] = useState("");
+  const [projectId, setProjectId] = useState("");
   const [depth, setDepth] = useState<"concise" | "standard" | "deep">("standard");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const { data: projectsData } = useQuery({
+    queryKey: ["projects", "reviews-select"],
+    queryFn: () => api.projects.list(),
+  });
   const { data: reviews } = useQuery({ queryKey: ["reviews"], queryFn: api.reviews.list });
 
   const createMutation = useMutation({
-    mutationFn: () => api.reviews.create({ topic: topic.trim(), depth }),
+    mutationFn: () =>
+      api.reviews.create({
+        topic: topic.trim(),
+        project_id: projectId || undefined,
+        depth,
+      }),
     onSuccess: (created) => {
       setError(null);
       setTopic("");
@@ -54,34 +65,56 @@ export function ReviewsPage() {
             e.preventDefault();
             if (topic.trim().length >= 2) createMutation.mutate();
           }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          className="grid gap-3 md:grid-cols-12 md:items-end"
         >
-          <div className="flex-1">
+          <div className="md:col-span-5">
             <Label htmlFor="rev-topic">Review topic</Label>
             <Input
               id="rev-topic"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="e.g., Adaptive GraphRAG for Reducing LLM Hallucinations"
+              placeholder="e.g., Adaptive GraphRAG for Reducing Hallucinations"
             />
           </div>
-          <div>
+          <div className="md:col-span-3">
+            <Label htmlFor="rev-proj">Project scope</Label>
+            <select
+              id="rev-proj"
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="flex h-9 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none"
+            >
+              <option value="">Entire library</option>
+              {(projectsData?.items || []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-2">
             <Label htmlFor="rev-depth">Depth</Label>
             <select
               id="rev-depth"
               value={depth}
               onChange={(e) => setDepth(e.target.value as typeof depth)}
-              className="flex h-9 rounded-md border border-line bg-surface px-3 text-sm text-ink"
+              className="flex h-9 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none"
             >
               <option value="concise">Concise</option>
               <option value="standard">Standard</option>
               <option value="deep">Deep</option>
             </select>
           </div>
-          <Button type="submit" disabled={createMutation.isPending || topic.trim().length < 2}>
-            {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Generate review
-          </Button>
+          <div className="md:col-span-2">
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={createMutation.isPending || topic.trim().length < 2}
+            >
+              {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Generate
+            </Button>
+          </div>
         </form>
         {error && (
           <p className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -127,9 +160,7 @@ export function ReviewsPage() {
           {active.sections.map((sec) => (
             <section key={sec.key} className="space-y-2">
               <h3 className="font-serif text-lg font-medium text-ink">{sec.title}</h3>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-muted">
-                {sec.content_md}
-              </p>
+              <MarkdownText content={sec.content_md} className="text-sm text-ink-muted" />
             </section>
           ))}
           <section className="border-t border-line pt-4">
@@ -148,7 +179,7 @@ export function ReviewsPage() {
           <FileText className="h-8 w-8 text-ink-subtle" />
           <p className="mt-3 text-sm font-medium text-ink">No literature reviews yet</p>
           <p className="mt-1 text-xs text-ink-muted">
-            Enter a topic above to synthesize papers in your Research Library.
+            Select a project (or entire library) and enter a topic above to generate a review.
           </p>
         </Card>
       )}

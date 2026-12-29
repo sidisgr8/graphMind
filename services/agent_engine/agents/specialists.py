@@ -324,7 +324,7 @@ class ResearchIdeaAgent:
         gaps: list[ProposedGap] = []
         hypotheses: list[ProposedHypothesis] = []
 
-        # 1. Repeated limitation patterns across papers
+        # 1. Repeated limitation patterns across PDFs (plus abstract fallback when no PDF uploaded)
         limitation_themes = {
             "latency & computational cost": ("latency", "cost", "compute", "slow", "expensive"),
             "entity/extraction noise": ("entity", "extraction", "error", "noise", "parsing"),
@@ -341,6 +341,15 @@ class ResearchIdeaAgent:
                             matched_papers.append(pid)
                         matched_quotes.append(f"{lim.statement} [p.{lim.page_ref or '?'}]")
                         break
+            # Also check imported paper abstracts when full PDF analysis isn't available yet
+            for paper in papers:
+                if paper.id in matched_papers or paper.id in analyses or not paper.abstract:
+                    continue
+                if any(kw in paper.abstract.lower() for kw in keywords):
+                    matched_papers.append(paper.id)
+                    matched_quotes.append(
+                        f"{paper.title}: {paper.abstract[:220]}… [from abstract]"
+                    )
             if matched_papers:
                 if len(matched_papers) >= 3:
                     conf = "high"
@@ -353,15 +362,16 @@ class ResearchIdeaAgent:
                         title=f"Mitigating {theme}",
                         gap_type="repeated_limitation",
                         statement=(
-                            f"{len(matched_papers)} analyzed paper(s) report constraints related "
-                            f"to {theme}, indicating an active opportunity for further study."
+                            f"{len(matched_papers)} paper(s) in this scope address or report "
+                            f"constraints related to {theme}, indicating an active opportunity "
+                            "for further study."
                         ),
                         supporting_paper_ids=matched_papers,
                         supporting_evidence=matched_quotes[:4],
                         contradicting_evidence=[],
                         rationale=(
-                            "Derived directly from limitation statements extracted from your "
-                            "processed PDFs."
+                            "Derived from extracted limitation statements and imported paper "
+                            "abstracts."
                         ),
                         confidence=conf,  # type: ignore[arg-type]
                         limitations_note=(
@@ -371,6 +381,26 @@ class ResearchIdeaAgent:
                         suggested_searches=[f"{theme} mitigation retrieval augmented generation"],
                     )
                 )
+
+        # Fallback: if no theme matched yet, note that PDFs should be uploaded for deeper coverage
+        if not gaps and papers:
+            gaps.append(
+                ProposedGap(
+                    title="Full-text PDF evaluation coverage gap",
+                    gap_type="coverage_gap",
+                    statement=(
+                        f"{len(papers)} paper(s) are collected in this scope, but full PDF "
+                        "methods, datasets, and limitations have not yet been extracted."
+                    ),
+                    supporting_paper_ids=[p.id for p in papers[:5]],
+                    supporting_evidence=[f"Metadata imported: {p.title}" for p in papers[:3]],
+                    contradicting_evidence=[],
+                    rationale="Upload open-access PDFs for deeper cross-paper gap analysis.",
+                    confidence="low",
+                    limitations_note="Metadata-only gap; upload PDFs to inspect full results.",
+                    suggested_searches=[f"{papers[0].title[:60]} benchmark limitations"],
+                )
+            )
 
         # 2. Under-explored Model x Dataset combinations
         all_models: Counter[str] = Counter()

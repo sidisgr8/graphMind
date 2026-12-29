@@ -11,6 +11,7 @@ import {
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
+import { MarkdownText } from "@/components/MarkdownText";
 import { api, ApiError } from "@/services/api";
 import type { ChatMessage } from "@/types/api";
 
@@ -55,7 +56,11 @@ function MessageCard({ msg }: { msg: ChatMessage }) {
           <p className="mb-2.5 text-[11px] italic text-ink-subtle">{msg.strategy_rationale}</p>
         )}
 
-        <p className="whitespace-pre-wrap">{msg.content_md}</p>
+        {isUser ? (
+          <p className="whitespace-pre-wrap">{msg.content_md}</p>
+        ) : (
+          <MarkdownText content={msg.content_md} className="text-sm text-ink" />
+        )}
 
         {!isUser && msg.graph_paths && msg.graph_paths.length > 0 && (
           <div className="mt-4 space-y-1.5 border-t border-line pt-3">
@@ -237,7 +242,12 @@ export function ChatPage() {
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/60 px-4 py-2.5 text-xs">
             <span className="text-ink-subtle">Scope:</span>
             {activeSession ? (
-              <Badge tone="accent">{activeSession.scope_type}</Badge>
+              <Badge tone="accent">
+                {activeSession.project_id
+                  ? projectsData?.items.find((p) => p.id === activeSession.project_id)?.title ||
+                    "Project"
+                  : "Entire library"}
+              </Badge>
             ) : (
               <select
                 value={projectId}

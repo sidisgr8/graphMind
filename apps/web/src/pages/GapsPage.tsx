@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, SearchCode } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
@@ -6,16 +7,30 @@ import { api } from "@/services/api";
 
 export function GapsPage() {
   const qc = useQueryClient();
-  const { data: gaps } = useQuery({ queryKey: ["gaps"], queryFn: () => api.gaps.list() });
+  const [projectId, setProjectId] = useState("");
+
+  const { data: projectsData } = useQuery({
+    queryKey: ["projects", "gaps-select"],
+    queryFn: () => api.projects.list(),
+  });
+  const { data: gaps } = useQuery({
+    queryKey: ["gaps", projectId],
+    queryFn: () => api.gaps.list(projectId || undefined),
+  });
 
   const analyzeMutation = useMutation({
-    mutationFn: () => api.gaps.analyze(),
+    mutationFn: () => api.gaps.analyze(projectId || undefined),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["gaps"] }),
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: "open" | "investigating" | "dismissed" | "converted" }) =>
-      api.gaps.updateStatus(id, status),
+    mutationFn: ({
+      id,
+      status,
+    }: {
+      id: string;
+      status: "open" | "investigating" | "dismissed" | "converted";
+    }) => api.gaps.updateStatus(id, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["gaps"] }),
   });
 
@@ -26,13 +41,29 @@ export function GapsPage() {
           <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Discovery</p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Research gaps</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Potential opportunities derived from repeated limitations and sparse Model × Dataset cells.
+            Potential opportunities derived from repeated limitations, abstracts, and sparse Model
+            × Dataset cells.
           </p>
         </div>
-        <Button onClick={() => analyzeMutation.mutate()} disabled={analyzeMutation.isPending}>
-          {analyzeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-          Analyze library for gaps
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            aria-label="Project scope"
+            className="h-9 rounded-md border border-line bg-surface px-3 text-sm text-ink"
+          >
+            <option value="">Entire library</option>
+            {(projectsData?.items || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => analyzeMutation.mutate()} disabled={analyzeMutation.isPending}>
+            {analyzeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Analyze for gaps
+          </Button>
+        </div>
       </div>
 
       {(gaps || []).length === 0 ? (
@@ -40,8 +71,8 @@ export function GapsPage() {
           <SearchCode className="h-8 w-8 text-ink-subtle" />
           <p className="mt-3 text-sm font-medium text-ink">No gaps analyzed yet</p>
           <p className="mt-1 max-w-md text-xs text-ink-muted">
-            Upload and analyze PDFs in your library, then run gap analysis to surface repeated
-            limitations and under-explored combinations.
+            Select a project (or entire library) and click &ldquo;Analyze for gaps&rdquo; to
+            surface repeated limitations and coverage opportunities.
           </p>
         </Card>
       ) : (
@@ -51,7 +82,15 @@ export function GapsPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="accent">{g.gap_type.replaceAll("_", " ")}</Badge>
-                  <Badge tone={g.confidence === "high" ? "teal" : g.confidence === "medium" ? "amber" : "neutral"}>
+                  <Badge
+                    tone={
+                      g.confidence === "high"
+                        ? "teal"
+                        : g.confidence === "medium"
+                          ? "amber"
+                          : "neutral"
+                    }
+                  >
                     {g.confidence} confidence
                   </Badge>
                 </div>

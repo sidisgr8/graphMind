@@ -18,10 +18,11 @@ from services.agent_engine.llm.client import LLMClient, build_llm_client
 from services.api.core.config import get_settings
 from services.api.core.database import get_db
 from services.api.core.exceptions import AppError, NotFoundError
+from services.api.core.logging import get_logger
 from services.api.deps import AuthContext, get_auth_context
 from services.api.models.chat import ChatMessage, ChatSession
 from services.api.models.investigation import Investigation
-from services.api.models.research import ProjectPaper, ResearchProject
+from services.api.models.research import ProjectPaper, ResearchPaper, ResearchProject
 from services.api.schemas.chat import (
     ChatMessageResponse,
     ChatMessageSendRequest,
@@ -35,6 +36,9 @@ from services.knowledge_engine.queries import GraphPathEvidence
 from services.retrieval_engine.adaptive_rag import run_adaptive_retrieval
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+logger = get_logger("graphmind.chat")
+
+_GREETINGS = {"hi", "hey", "hello", "yo", "sup", "hola", "good morning", "good evening"}
 
 
 def get_llm_client() -> LLMClient | None:
@@ -263,6 +267,59 @@ async def send_message(
     db.flush()
 
     retrieval_mode = session.retrieval_mode_override or payload.retrieval_mode
+    q_clean = payload.question.strip().lower().rstrip("!?.")
+
+    # Friendly response for simple greetings listing the user's actual loaded papers
+    if q_clean in _GREETINGS:
+        pq = (
+            db.query(ResearchPaper.title)
+            .join(ProjectPaper, ProjectPaper.paper_id == ResearchPaper.id)
+            .filter(ProjectPaper.owner_id == auth.user.id)
+        )
+        if scope_project_id and not scope_paper_ids:
+            pq = pq.filter(ProjectPaper.project_id == scope_project_id)
+        if scope_paper_ids:
+            pq = pq.filter(ResearchPaper.id.in_(scope_paper_ids))
+        titles = [r[0] for r in pq.distinct().limit(5).all()]
+        elapsed_ms = int((time.perf_counter() - start) * 1000)
+        if titles:
+            paper_list = "\n".join(f"- *{t}*" for t in titles)
+            greet_md = (
+                f"Hello! I have **{len(titles)} paper(s)** available in this scope:\n\n"
+                f"{paper_list}\n\n"
+                "Try asking:\n"
+                "- *What problem do these papers solve?*\n"
+                "- *Compare the approaches across these papers.*\n"
+                "- *What limitations or challenges are mentioned?*"
+            )
+        else:
+            greet_md = (
+                "Hello! There are no papers in this scope yet. Import papers from "
+                "**Discover Papers** or upload PDFs in your **Research Library**, then ask "
+                "me anything about them!"
+            )
+        assistant_msg = ChatMessage(
+            session_id=session.id,
+            owner_id=auth.user.id,
+            role="assistant",
+            content_md=greet_md,
+            citations_json="[]",
+            retrieval_strategy="greeting",
+            evidence_status="sufficient" if titles else "partial",
+            generation_mode="assistant",
+            latency_ms=elapsed_ms,
+        )
+        db.add(assistant_msg)
+        db.commit()
+        db.refresh(session)
+        db.refresh(user_msg)
+        db.refresh(assistant_msg)
+        return ChatTurnResponse(
+            session=_serialize_session(session),
+            user_message=_serialize_message(user_msg),
+            assistant_message=_serialize_message(assistant_msg),
+        )
+
     adaptive = run_adaptive_retrieval(
         db=db,
         owner_id=auth.user.id,
@@ -303,9 +360,15 @@ async def send_message(
                 "completion_tokens": llm_resp.completion_tokens,
             }
             citations = verified_citations
-        except Exception:
+        except Exception as exc:
+            logger.warning("llm_generation_failed", provider=llm.provider_name, error=str(exc))
             answer_md, citations, evidence_status = synthesize_extractive_answer(
                 payload.question, hits
+            )
+            generation_mode = f"extractive_fallback ({type(exc).__name__})"
+            answer_md = (
+                f"*Note: LLM call failed ({type(exc).__name__}); showing verified source excerpts "
+                f"instead.*\n\n{answer_md}"
             )
     else:
         answer_md, citations, evidence_status = synthesize_extractive_answer(payload.question, hits)

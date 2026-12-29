@@ -154,3 +154,63 @@ def test_grounded_chat_abstention_comparison_warnings_and_isolation(
     finally:
         client.app.dependency_overrides.pop(get_storage, None)  # type: ignore[attr-defined]
         client.app.dependency_overrides.pop(get_llm_client, None)  # type: ignore[attr-defined]
+
+
+def test_chat_answers_from_imported_abstracts_without_pdf_and_greets(client: TestClient) -> None:
+    client.app.dependency_overrides[get_llm_client] = lambda: None  # type: ignore[attr-defined]
+    try:
+        _, headers = register_user(client, email="abs.user@example.edu", full_name="Abs User")
+        proj = client.post(
+            "/api/v1/projects", headers=headers, json={"title": "HyperGraph Study"}
+        ).json()
+
+        imp = client.post(
+            "/api/v1/discovery/import",
+            headers=headers,
+            json={
+                "project_id": proj["id"],
+                "papers": [
+                    {
+                        "temp_id": "oa:W999",
+                        "title": "Hyper-RAG: Combating LLM Hallucinations",
+                        "abstract": (
+                            "Hyper-RAG reduces hallucinations in large language models but notes "
+                            "limitations around graph construction latency."
+                        ),
+                        "authors": [{"name": "Ada Test"}],
+                        "publication_year": 2026,
+                        "is_open_access": True,
+                        "sources": ["openalex"],
+                    }
+                ],
+            },
+        )
+        assert imp.status_code == 201
+
+        # Greeting responds warmly with loaded papers
+        greet = client.post(
+            "/api/v1/chat/message",
+            headers=headers,
+            json={"question": "hey", "project_id": proj["id"]},
+        )
+        assert greet.status_code == 200
+        assert "Hyper-RAG" in greet.json()["assistant_message"]["content_md"]
+        assert greet.json()["assistant_message"]["evidence_status"] == "sufficient"
+
+        # Question on imported paper abstract returns verified citation even WITHOUT PDF upload!
+        ans = client.post(
+            "/api/v1/chat/message",
+            headers=headers,
+            json={
+                "question": "What limitations around latency does Hyper-RAG note?",
+                "project_id": proj["id"],
+            },
+        )
+        assert ans.status_code == 200
+        am = ans.json()["assistant_message"]
+        assert am["evidence_status"] in {"sufficient", "partial"}
+        assert len(am["citations"]) == 1
+        assert "Hyper-RAG" in am["citations"][0]["paper_title"]
+        assert "Abstract (metadata)" == am["citations"][0]["section_heading"]
+    finally:
+        client.app.dependency_overrides.pop(get_llm_client, None)  # type: ignore[attr-defined]
