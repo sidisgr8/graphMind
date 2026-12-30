@@ -134,14 +134,21 @@ export function LibraryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-line pb-5 sm:flex-row sm:items-end">
         <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Collection</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Research library</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-serif text-[28px] font-semibold leading-tight tracking-tight text-ink">
+              Research Library
+            </h1>
+            {data && (
+              <span className="rounded border border-line bg-surface px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-ink-muted">
+                {data.total} paper{data.total === 1 ? "" : "s"}
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-ink-muted">
-            {data
-              ? `${data.total} imported paper${data.total === 1 ? "" : "s"} · Search across abstracts and uploaded PDFs, track reading status, and export citations.`
-              : "Your scholarly papers, uploaded PDFs, and notes."}
+            Manage imported scholarly metadata, private uploaded PDFs, reading progress, and
+            citations.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -165,7 +172,7 @@ export function LibraryPage() {
               </>
             ) : (
               <>
-                <Upload className="h-4 w-4" />
+                <Upload className="h-4 w-4 text-ink-muted" />
                 Upload PDFs
               </>
             )}
@@ -177,7 +184,7 @@ export function LibraryPage() {
             </Button>
           </Link>
         </div>
-      </div>
+      </header>
 
       {uploadNotice && (
         <div className="flex items-center gap-2 rounded-md border border-teal/30 bg-teal-soft px-4 py-3 text-xs text-teal">
@@ -200,12 +207,21 @@ export function LibraryPage() {
           }}
           className="flex flex-col gap-2.5 sm:flex-row"
         >
-          <Input
-            value={chunkQuery}
-            onChange={(e) => setChunkQuery(e.target.value)}
-            placeholder="Search passages across your imported abstracts and uploaded PDFs…"
-          />
-          <Button type="submit" variant="secondary" disabled={chunkSearchMutation.isPending}>
+          <div className="relative flex-1">
+            <BookOpen className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-teal" />
+            <Input
+              value={chunkQuery}
+              onChange={(e) => setChunkQuery(e.target.value)}
+              placeholder="Search passages across your imported abstracts and uploaded PDFs…"
+              className="bg-paper pl-9 focus:bg-surface"
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            className="border-accent/25 bg-accent-soft text-accent hover:bg-accent hover:text-surface"
+            disabled={chunkSearchMutation.isPending}
+          >
             Search passages
           </Button>
           {chunkHits && (
@@ -214,6 +230,11 @@ export function LibraryPage() {
             </Button>
           )}
         </form>
+        {!chunkHits && (
+          <p className="mt-2 font-mono text-[11px] text-ink-subtle">
+            Hybrid BM25 + semantic search inside indexed PDFs and abstracts
+          </p>
+        )}
         {chunkHits && (
           <div className="mt-4 space-y-2.5 border-t border-line pt-4">
             {chunkHits.length === 0 ? (
@@ -295,128 +316,179 @@ export function LibraryPage() {
         <Card className="p-8 text-center text-sm text-ink-muted">Loading library…</Card>
       ) : data && data.items.length > 0 ? (
         <div className="space-y-3">
-          {data.items.map((entry) => (
-            <Card key={entry.id} className="p-5">
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Link
-                    to={`/papers/${entry.paper.id}`}
-                    className="text-[15px] font-semibold leading-snug text-ink hover:text-accent hover:underline"
-                  >
-                    {entry.paper.title}
-                  </Link>
-                  <p className="text-xs text-ink-muted">
-                    {entry.paper.authors.length > 0
-                      ? entry.paper.authors
-                          .slice(0, 5)
-                          .map((a) => a.author_name)
-                          .join(", ")
-                      : entry.paper.is_private_upload
-                        ? "Uploaded PDF"
-                        : "Authors unavailable"}
-                    {entry.paper.publication_year ? ` · ${entry.paper.publication_year}` : ""}
-                    {entry.paper.venue ? ` · ${entry.paper.venue}` : ""}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    {entry.project_title && <Badge tone="accent">{entry.project_title}</Badge>}
-                    {entry.paper.is_private_upload && <Badge tone="teal">Private PDF</Badge>}
-                    {entry.paper.citation_count !== null &&
-                      entry.paper.citation_count !== undefined && (
-                        <Badge tone="teal">
-                          {entry.paper.citation_count.toLocaleString()} citations
-                        </Badge>
+          {data.items.map((entry) => {
+            const citationLabel = (user?.preferences?.citation_style || "APA").toUpperCase();
+            return (
+              <article
+                key={entry.id}
+                className="rounded-lg border border-line bg-surface p-5 transition-colors hover:border-accent/35"
+              >
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {entry.project_title && <Badge tone="accent">{entry.project_title}</Badge>}
+                      {entry.paper.is_private_upload ? (
+                        <Badge tone="teal">Private PDF</Badge>
+                      ) : (
+                        <Badge tone="neutral">Metadata</Badge>
                       )}
-                    <Badge tone="neutral">{entry.import_source}</Badge>
-                    <span className="text-[11px] text-ink-subtle">
-                      Added {formatDate(entry.added_at)}
-                    </span>
+                      {entry.paper.citation_count !== null &&
+                        entry.paper.citation_count !== undefined && (
+                          <span className="rounded border border-line bg-paper px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
+                            {entry.paper.citation_count.toLocaleString()} citations
+                          </span>
+                        )}
+                      <span className="rounded border border-line bg-paper px-2 py-0.5 font-mono text-[11px] text-ink-subtle">
+                        {entry.import_source}
+                      </span>
+                    </div>
+
+                    <h2 className="mt-2.5 font-serif text-[18px] font-semibold leading-snug text-ink">
+                      <Link
+                        to={`/papers/${entry.paper.id}`}
+                        className="hover:text-accent hover:underline"
+                      >
+                        {entry.paper.title}
+                      </Link>
+                    </h2>
+
+                    <p className="mt-1 text-[13px] text-ink-muted">
+                      {entry.paper.authors.length > 0
+                        ? entry.paper.authors
+                            .slice(0, 5)
+                            .map((a) => a.author_name)
+                            .join(", ")
+                        : entry.paper.is_private_upload
+                          ? "Uploaded PDF"
+                          : "Authors unavailable"}
+                      {entry.paper.publication_year ? (
+                        <>
+                          {" · "}
+                          <span className="font-medium text-ink">
+                            {entry.paper.publication_year}
+                          </span>
+                        </>
+                      ) : null}
+                      {entry.paper.venue ? (
+                        <>
+                          {" · "}
+                          <span className="italic">{entry.paper.venue}</span>
+                        </>
+                      ) : null}
+                      {entry.paper.doi ? (
+                        <>
+                          {" · "}
+                          <span className="font-mono text-xs text-ink-subtle">
+                            DOI: {entry.paper.doi}
+                          </span>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <select
+                      value={entry.reading_status}
+                      aria-label="Reading status"
+                      onChange={(e) =>
+                        updateMutation.mutate({
+                          id: entry.id,
+                          body: { reading_status: e.target.value as ReadingStatus },
+                        })
+                      }
+                      className={`h-8 rounded-md border px-2.5 text-xs font-medium focus:border-accent focus:outline-none ${
+                        entry.reading_status === "reviewed"
+                          ? "border-teal/30 bg-teal-soft text-teal"
+                          : "border-line bg-paper text-ink"
+                      }`}
+                    >
+                      <option value="unread">Unread</option>
+                      <option value="reading">Reading</option>
+                      <option value="reviewed">Reviewed</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateMutation.mutate({
+                          id: entry.id,
+                          body: { is_bookmarked: !entry.is_bookmarked },
+                        })
+                      }
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+                        entry.is_bookmarked
+                          ? "border-accent/25 bg-accent-soft text-accent"
+                          : "border-line bg-surface text-ink-subtle hover:text-ink"
+                      }`}
+                      aria-label="Toggle bookmark"
+                      title={entry.is_bookmarked ? "Remove bookmark" : "Bookmark paper"}
+                    >
+                      <Bookmark
+                        className={`h-3.5 w-3.5 ${entry.is_bookmarked ? "fill-current" : ""}`}
+                      />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <select
-                    value={entry.reading_status}
-                    aria-label="Reading status"
-                    onChange={(e) =>
-                      updateMutation.mutate({
-                        id: entry.id,
-                        body: { reading_status: e.target.value as ReadingStatus },
-                      })
-                    }
-                    className="h-8 rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
-                  >
-                    <option value="unread">Unread</option>
-                    <option value="reading">Reading</option>
-                    <option value="reviewed">Reviewed</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateMutation.mutate({
-                        id: entry.id,
-                        body: { is_bookmarked: !entry.is_bookmarked },
-                      })
-                    }
-                    className={`rounded-md border p-1.5 transition-colors ${
-                      entry.is_bookmarked
-                        ? "border-accent bg-accent-soft text-accent"
-                        : "border-line bg-surface text-ink-muted hover:text-ink"
-                    }`}
-                    aria-label="Toggle bookmark"
-                  >
-                    <Bookmark
-                      className={`h-3.5 w-3.5 ${entry.is_bookmarked ? "fill-current" : ""}`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCitation(entry.paper)}
-                    className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:text-ink"
-                    title={`Copy ${(user?.preferences?.citation_style || "APA").toUpperCase()} citation`}
-                    aria-label="Copy citation"
-                  >
-                    {copiedId === entry.paper.id ? (
-                      <Check className="h-3.5 w-3.5 text-teal" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                  {entry.paper.open_access_pdf_url &&
-                    entry.paper.open_access_pdf_url !== entry.paper.external_url && (
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCitation(entry.paper)}
+                      className="inline-flex h-7 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface"
+                      aria-label="Copy citation"
+                    >
+                      {copiedId === entry.paper.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-teal" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 text-ink-muted" />
+                          <span>Copy {citationLabel}</span>
+                        </>
+                      )}
+                    </button>
+                    {entry.paper.open_access_pdf_url &&
+                      entry.paper.open_access_pdf_url !== entry.paper.external_url && (
+                        <a
+                          href={entry.paper.open_access_pdf_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-7 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface"
+                        >
+                          <FileDown className="h-3.5 w-3.5 text-teal" />
+                          <span>Open PDF</span>
+                        </a>
+                      )}
+                    {entry.paper.external_url && (
                       <a
-                        href={entry.paper.open_access_pdf_url}
+                        href={entry.paper.external_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:text-ink"
-                        title="Open PDF"
+                        className="inline-flex h-7 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface"
                       >
-                        <FileDown className="h-3.5 w-3.5" />
+                        <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
+                        <span>Open source</span>
                       </a>
                     )}
-                  {entry.paper.external_url && (
-                    <a
-                      href={entry.paper.external_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:text-ink"
-                      title="Open source"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  )}
+                    <span className="ml-1 text-[11px] text-ink-subtle">
+                      Added {formatDate(entry.added_at)}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => removeMutation.mutate(entry.id)}
-                    className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                    title="Remove from library"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-subtle transition-colors hover:text-red-ink"
                     aria-label="Remove from library"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
+                    <span>Remove</span>
                   </button>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <Card className="flex flex-col items-center justify-center px-6 py-14 text-center">

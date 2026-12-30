@@ -26,7 +26,16 @@ export default {
         teal: {
           DEFAULT: "#1E6B6B",
           soft: "#EBF4F4",
+          bright: "#5CB3B3",
         },
+        "graph-node": "#E8F1F4",
+        "amber-ink": "#92400E",
+        "amber-soft": "#FEF3C7",
+        "red-ink": "#B91C1C",
+      },
+      boxShadow: {
+        hairline: "0 1px 2px rgba(19, 24, 32, 0.04)",
+        elevated: "0 18px 40px -18px rgba(19, 24, 32, 0.22), 0 4px 12px -4px rgba(19, 24, 32, 0.08)",
       },
     },
   },

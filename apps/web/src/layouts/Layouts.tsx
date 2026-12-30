@@ -24,21 +24,56 @@ import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { cn } from "@/utils/helpers";
 
-const NAV_ITEMS = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 1 },
-  { to: "/projects", label: "Projects", icon: FolderKanban, phase: 1 },
-  { to: "/discover", label: "Discover Papers", icon: Compass, phase: 2 },
-  { to: "/library", label: "Research Library", icon: BookOpen, phase: 2 },
-  { to: "/chat", label: "Research Chat", icon: MessageSquareText, phase: 4 },
-  { to: "/graph", label: "Knowledge Graph", icon: GitFork, phase: 5 },
-  { to: "/reviews", label: "Literature Review", icon: FileText, phase: 8 },
-  { to: "/compare", label: "Paper Comparison", icon: Scale, phase: 4 },
-  { to: "/gaps", label: "Research Gaps", icon: SearchCode, phase: 8 },
-  { to: "/hypotheses", label: "Hypotheses", icon: Lightbulb, phase: 8 },
-  { to: "/experiments", label: "Study Planner", icon: FlaskConical, phase: 8 },
-  { to: "/agents", label: "Deep Audit", icon: Network, phase: 7 },
-  { to: "/reports", label: "Reports", icon: FileText, phase: 8 },
+const NAV_GROUPS = [
+  {
+    label: "Workspace",
+    items: [
+      { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/projects", label: "Projects", icon: FolderKanban },
+    ],
+  },
+  {
+    label: "Research",
+    items: [
+      { to: "/discover", label: "Discover Papers", icon: Compass },
+      { to: "/library", label: "Research Library", icon: BookOpen },
+      { to: "/chat", label: "Research Chat", icon: MessageSquareText },
+      { to: "/graph", label: "Knowledge Graph", icon: GitFork },
+    ],
+  },
+  {
+    label: "Synthesis",
+    items: [
+      { to: "/reviews", label: "Literature Review", icon: FileText },
+      { to: "/compare", label: "Paper Comparison", icon: Scale },
+    ],
+  },
+  {
+    label: "Discovery",
+    items: [
+      { to: "/gaps", label: "Research Gaps", icon: SearchCode },
+      { to: "/hypotheses", label: "Hypotheses", icon: Lightbulb },
+      { to: "/experiments", label: "Study Planner", icon: FlaskConical },
+    ],
+  },
+  {
+    label: "Audit & Export",
+    items: [
+      { to: "/agents", label: "Deep Audit", icon: Network },
+      { to: "/reports", label: "Reports", icon: FileText },
+    ],
+  },
 ];
+
+function userInitials(name?: string | null): string {
+  if (!name) return "GM";
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 export function ProtectedRoute() {
   const { user, initialized } = useAuthStore();
@@ -111,60 +146,74 @@ export function WorkspaceLayout() {
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Workspace navigation">
-        <div className="space-y-0.5">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, phase }) => {
-            const active =
-              location.pathname === to ||
-              (to !== "/dashboard" && location.pathname.startsWith(`${to}/`));
-            return (
-              <Link
-                key={to}
-                to={to}
-                onClick={() => setMobileOpen(false)}
-                className={cn(
-                  "flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
-                  active
-                    ? "bg-accent-soft text-accent"
-                    : "text-ink-muted hover:bg-paper hover:text-ink"
-                )}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{label}</span>
-                </span>
-                {phase > 8 && (
-                  <span className="font-mono text-[10px] text-ink-subtle">P{phase}</span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
+      <nav
+        className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+        aria-label="Workspace navigation"
+      >
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label}>
+            <p className="px-2.5 pb-1.5 font-mono text-[10px] font-medium uppercase tracking-widest text-ink-subtle">
+              {group.label}
+            </p>
+            <div className="space-y-0.5">
+              {group.items.map(({ to, label, icon: Icon }) => {
+                const active =
+                  location.pathname === to ||
+                  (to !== "/dashboard" && location.pathname.startsWith(`${to}/`));
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
+                      active
+                        ? "bg-accent-soft font-semibold text-accent"
+                        : "font-medium text-ink-muted hover:bg-paper hover:text-ink"
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      <div className="border-t border-line p-3 space-y-1">
+      <div className="space-y-1 border-t border-line p-3">
         <Link
           to="/settings"
           onClick={() => setMobileOpen(false)}
+          aria-current={location.pathname === "/settings" ? "page" : undefined}
           className={cn(
-            "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
+            "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
             location.pathname === "/settings"
-              ? "bg-accent-soft text-accent"
-              : "text-ink-muted hover:bg-paper hover:text-ink"
+              ? "bg-accent-soft font-semibold text-accent"
+              : "font-medium text-ink-muted hover:bg-paper hover:text-ink"
           )}
         >
-          <Settings className="h-4 w-4" />
-          Settings
+          <Settings className="h-4 w-4 shrink-0" />
+          <span>Settings</span>
         </Link>
         <div className="flex items-center justify-between rounded-md px-2.5 py-2">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-ink">{user?.full_name}</p>
-            <p className="truncate text-[11px] text-ink-subtle">{user?.email}</p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-surface">
+              {userInitials(user?.full_name)}
+            </div>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-[13px] font-medium text-ink">{user?.full_name}</p>
+              <p className="truncate text-[11px] text-ink-subtle">
+                {user?.institution || user?.email}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="ml-2 rounded p-1.5 text-ink-muted hover:bg-paper hover:text-ink"
+            className="ml-2 shrink-0 rounded p-1.5 text-ink-subtle transition-colors hover:bg-paper hover:text-ink"
             aria-label="Sign out"
             title="Sign out"
           >
@@ -177,7 +226,7 @@ export function WorkspaceLayout() {
 
   return (
     <div className="flex min-h-screen bg-paper">
-      <aside className="hidden w-60 shrink-0 border-r border-line bg-surface lg:block">
+      <aside className="hidden w-[248px] shrink-0 border-r border-line bg-surface lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
