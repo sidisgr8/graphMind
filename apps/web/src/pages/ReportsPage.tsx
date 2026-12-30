@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileText } from "lucide-react";
+import { Download, FileText, Loader2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
@@ -7,23 +8,34 @@ import { formatDate } from "@/utils/helpers";
 
 export function ReportsPage() {
   const qc = useQueryClient();
+  const [projectId, setProjectId] = useState("");
   const { data: reports } = useQuery({ queryKey: ["reports"], queryFn: api.reports.list });
+  const { data: projectsData } = useQuery({
+    queryKey: ["projects", "reports-select"],
+    queryFn: () => api.projects.list(),
+  });
+  const { data: reviews } = useQuery({ queryKey: ["reviews"], queryFn: api.reviews.list });
+  const { data: comparisons } = useQuery({
+    queryKey: ["comparisons"],
+    queryFn: api.comparisons.list,
+  });
 
-  const createGapReport = useMutation({
-    mutationFn: () => api.reports.create({ report_type: "research_gaps" }),
+  const createReport = useMutation({
+    mutationFn: (body: Parameters<typeof api.reports.create>[0]) => api.reports.create(body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reports"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
-  const createHypReport = useMutation({
-    mutationFn: () => api.reports.create({ report_type: "hypotheses" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["reports"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-    },
-  });
+  const triggerDownload = (url: string, filename: string) => {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
 
   return (
     <div className="space-y-6">
@@ -32,16 +44,86 @@ export function ReportsPage() {
           <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Export</p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Reports &amp; exports</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Download structured research outputs in PDF, Markdown, CSV, or JSON.
+            Generate and download structured research reports in PDF, Markdown, CSV, or JSON.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => createGapReport.mutate()}>
-            Generate gap report
-          </Button>
-          <Button onClick={() => createHypReport.mutate()}>Generate hypothesis report</Button>
-        </div>
+        <select
+          value={projectId}
+          onChange={(e) => setProjectId(e.target.value)}
+          aria-label="Filter report scope by project"
+          className="h-9 max-w-[260px] rounded-md border border-line bg-surface px-2.5 text-sm text-ink"
+        >
+          <option value="">All projects</option>
+          {(projectsData?.items || []).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.title}
+            </option>
+          ))}
+        </select>
       </div>
+
+      <Card className="flex flex-wrap items-center gap-2 p-4">
+        <span className="mr-1 text-xs font-medium text-ink-subtle">Generate:</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={createReport.isPending}
+          onClick={() =>
+            createReport.mutate({
+              report_type: "research_gaps",
+              project_id: projectId || undefined,
+            })
+          }
+        >
+          {createReport.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Research gaps
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={createReport.isPending}
+          onClick={() =>
+            createReport.mutate({
+              report_type: "hypotheses",
+              project_id: projectId || undefined,
+            })
+          }
+        >
+          Hypotheses
+        </Button>
+        {reviews && reviews.length > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={createReport.isPending}
+            onClick={() =>
+              createReport.mutate({
+                report_type: "literature_review",
+                source_id: reviews[0].id,
+                title: `Report: ${reviews[0].title}`,
+              })
+            }
+          >
+            Latest review
+          </Button>
+        )}
+        {comparisons && comparisons.length > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={createReport.isPending}
+            onClick={() =>
+              createReport.mutate({
+                report_type: "comparison",
+                source_id: comparisons[0].id,
+                title: `Report: ${comparisons[0].title}`,
+              })
+            }
+          >
+            Latest comparison
+          </Button>
+        )}
+      </Card>
 
       {(reports || []).length === 0 ? (
         <Card className="flex flex-col items-center justify-center px-6 py-14 text-center">
@@ -51,7 +133,10 @@ export function ReportsPage() {
       ) : (
         <div className="space-y-3">
           {(reports || []).map((r) => (
-            <Card key={r.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+            <Card
+              key={r.id}
+              className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"
+            >
               <div>
                 <h2 className="text-sm font-semibold text-ink">{r.title}</h2>
                 <div className="mt-1 flex items-center gap-2 text-xs text-ink-subtle">
@@ -60,19 +145,26 @@ export function ReportsPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {(["pdf", "markdown", "csv", "json"] as const).map((fmt) => (
-                  <a
-                    key={fmt}
-                    href={`/api/v1/reports/${r.id}/export?format=${fmt}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Button size="sm" variant="secondary">
+                {(["pdf", "markdown", "csv", "json"] as const).map((fmt) => {
+                  const ext = fmt === "markdown" ? "md" : fmt;
+                  const slug = r.report_type.replaceAll("_", "-");
+                  return (
+                    <Button
+                      key={fmt}
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        triggerDownload(
+                          `/api/v1/reports/${r.id}/export?format=${fmt}`,
+                          `graphmind-${slug}.${ext}`
+                        )
+                      }
+                    >
                       <Download className="h-3.5 w-3.5" />
                       {fmt.toUpperCase()}
                     </Button>
-                  </a>
-                ))}
+                  );
+                })}
               </div>
             </Card>
           ))}

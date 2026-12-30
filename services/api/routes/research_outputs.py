@@ -563,7 +563,8 @@ def create_experiment_plan(
     methodologies: list[str] = []
     datasets: list[str] = []
     metrics: list[str] = []
-    statement = payload.objective or "Evaluate Adaptive GraphRAG vs fixed retrieval baselines."
+    statement = payload.objective or "Compare proposed intervention against control baselines."
+    project_id = payload.project_id
 
     if payload.hypothesis_id:
         hyp = (
@@ -574,16 +575,19 @@ def create_experiment_plan(
         if hyp is None:
             raise NotFoundError("Hypothesis not found.")
         statement = hyp.statement
+        project_id = project_id or hyp.project_id
         methodologies = json.loads(hyp.methodologies_json)
         datasets = json.loads(hyp.suggested_datasets_json)
         metrics = json.loads(hyp.evaluation_metrics_json)
 
-    title = payload.title or f"Experiment: {statement[:80]}"
+    from services.knowledge_engine.extractor import _clip_word_boundary
+
+    title = payload.title or f"Study Plan: {_clip_word_boundary(statement, 78)}"
     built = build_experiment_plan_payload(title, statement, methodologies, datasets, metrics)
 
     plan = ExperimentPlan(
         owner_id=auth.user.id,
-        project_id=payload.project_id,
+        project_id=project_id,
         hypothesis_id=payload.hypothesis_id,
         title=title[:240],
         objective=str(built["objective"]),

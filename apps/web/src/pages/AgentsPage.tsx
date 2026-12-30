@@ -60,8 +60,8 @@ export function AgentsPage() {
         </p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Agent trace viewer</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Run coordinated specialist agent workflows and inspect every typed Pydantic handoff,
-          contradiction audit, and latency timing.
+          Run coordinated research workflows and inspect each specialist step, evidence audit, and
+          timing.
         </p>
       </div>
 
@@ -80,7 +80,7 @@ export function AgentsPage() {
                 id="agent-q"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="e.g., Audit limitations and contradictions across my RAG papers"
+                placeholder="e.g., Audit key limitations and open questions across these papers"
               />
             </div>
             <div>

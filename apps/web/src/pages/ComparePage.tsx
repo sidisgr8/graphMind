@@ -10,12 +10,22 @@ import { formatDate } from "@/utils/helpers";
 export function ComparePage() {
   const queryClient = useQueryClient();
   const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
+  const [projectId, setProjectId] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const { data: projectsData } = useQuery({
+    queryKey: ["projects", "compare-filter"],
+    queryFn: () => api.projects.list(),
+  });
+
   const { data: libraryData } = useQuery({
-    queryKey: ["library", "compare-picker"],
-    queryFn: () => api.library.list({ page_size: 100 }),
+    queryKey: ["library", "compare-picker", projectId],
+    queryFn: () =>
+      api.library.list({
+        project_id: projectId || undefined,
+        page_size: 100,
+      }),
   });
 
   const { data: comparisons } = useQuery({
@@ -24,9 +34,17 @@ export function ComparePage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => api.comparisons.create({ paper_ids: selectedPaperIds }),
+    mutationFn: () =>
+      api.comparisons.create({
+        paper_ids: selectedPaperIds,
+        project_id: projectId || undefined,
+      }),
     onSuccess: (created) => {
       setError(null);
+      queryClient.setQueryData<typeof comparisons>(["comparisons"], (old) => [
+        created,
+        ...(old || []).filter((c) => c.id !== created.id),
+      ]);
       setActiveId(created.id);
       setSelectedPaperIds([]);
       queryClient.invalidateQueries({ queryKey: ["comparisons"] });
@@ -78,14 +96,32 @@ export function ComparePage() {
           <h2 className="text-sm font-semibold text-ink">
             Select papers to compare ({selectedPaperIds.length} selected, min 2 / max 6)
           </h2>
-          <Button
-            size="sm"
-            disabled={selectedPaperIds.length < 2 || createMutation.isPending}
-            onClick={() => createMutation.mutate()}
-          >
-            <Scale className="h-4 w-4" />
-            Generate matrix
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setSelectedPaperIds([]);
+              }}
+              aria-label="Filter papers by project"
+              className="h-8 rounded-md border border-line bg-surface px-2.5 text-xs text-ink"
+            >
+              <option value="">All projects</option>
+              {(projectsData?.items || []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              disabled={selectedPaperIds.length < 2 || createMutation.isPending}
+              onClick={() => createMutation.mutate()}
+            >
+              <Scale className="h-4 w-4" />
+              Generate matrix
+            </Button>
+          </div>
         </div>
 
         {error && (
@@ -165,7 +201,17 @@ export function ComparePage() {
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <div>
-                <span className="font-semibold">{w.code}:</span> {w.message}
+                <span className="font-semibold">
+                  {w.code === "PARTIAL_METADATA"
+                    ? "Abstract-based comparison"
+                    : w.code === "DIFFERENT_DATASETS"
+                      ? "Different datasets"
+                      : w.code === "DIFFERENT_METRICS"
+                        ? "Different metrics"
+                        : w.code}
+                  :
+                </span>{" "}
+                {w.message}
               </div>
             </div>
           ))}

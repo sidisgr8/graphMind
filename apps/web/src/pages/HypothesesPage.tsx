@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { FlaskConical, Lightbulb, Loader2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
+import type { HypothesisItem } from "@/types/api";
 
 export function HypothesesPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [projectId, setProjectId] = useState("");
+  const [searchParams] = useSearchParams();
+  const [projectId, setProjectId] = useState(() => searchParams.get("project") || "");
 
   const { data: projectsData } = useQuery({
     queryKey: ["projects", "hyp-select"],
@@ -26,9 +28,16 @@ export function HypothesesPage() {
   });
 
   const convertMutation = useMutation({
-    mutationFn: (hypothesisId: string) =>
-      api.experiments.create({ hypothesis_id: hypothesisId }),
-    onSuccess: () => {
+    mutationFn: (h: HypothesisItem) =>
+      api.experiments.create({
+        hypothesis_id: h.id,
+        project_id: h.project_id || projectId || undefined,
+      }),
+    onSuccess: (created) => {
+      qc.setQueryData<typeof created[]>(["experiments"], (old) => [
+        created,
+        ...(old || []).filter((p) => p.id !== created.id),
+      ]);
       qc.invalidateQueries({ queryKey: ["experiments"] });
       navigate("/experiments");
     },
@@ -79,7 +88,7 @@ export function HypothesesPage() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() => convertMutation.mutate(h.id)}
+                  onClick={() => convertMutation.mutate(h)}
                   disabled={convertMutation.isPending}
                 >
                   <FlaskConical className="h-3.5 w-3.5" />
@@ -89,9 +98,14 @@ export function HypothesesPage() {
               <p className="font-serif text-lg font-medium text-ink">{h.statement}</p>
               <p className="text-xs text-ink-muted">{h.motivation}</p>
               <div className="flex flex-wrap gap-1.5">
+                {h.methodologies.map((m) => (
+                  <Badge key={`m-${m}`} tone="neutral">
+                    Method: {m}
+                  </Badge>
+                ))}
                 {h.suggested_datasets.map((d) => (
                   <Badge key={d} tone="accent">
-                    Dataset: {d}
+                    Dataset / Target: {d}
                   </Badge>
                 ))}
                 {h.evaluation_metrics.map((m) => (
@@ -100,6 +114,11 @@ export function HypothesesPage() {
                   </Badge>
                 ))}
               </div>
+              {h.feasibility_note && (
+                <p className="text-xs text-ink-muted">
+                  <span className="font-medium text-ink">Feasibility:</span> {h.feasibility_note}
+                </p>
+              )}
               <p className="rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
                 {h.novelty_warning}
               </p>

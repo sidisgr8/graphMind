@@ -73,7 +73,7 @@ export function ReviewsPage() {
               id="rev-topic"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="e.g., Adaptive GraphRAG for Reducing Hallucinations"
+              placeholder="e.g., Exoplanet Biosignatures, Sleep Consolidation, or Cool Roofs"
             />
           </div>
           <div className="md:col-span-3">

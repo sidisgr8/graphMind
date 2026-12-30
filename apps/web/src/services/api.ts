@@ -423,7 +423,12 @@ export const api = {
   },
   experiments: {
     list: () => request<ExperimentPlanItem[]>("/experiments"),
-    create: (body: { title?: string; hypothesis_id?: string; objective?: string }) =>
+    create: (body: {
+      title?: string;
+      project_id?: string;
+      hypothesis_id?: string;
+      objective?: string;
+    }) =>
       request<ExperimentPlanItem>("/experiments", {
         method: "POST",
         body: JSON.stringify(body),
@@ -431,7 +436,12 @@ export const api = {
   },
   reports: {
     list: () => request<ReportItem[]>("/reports"),
-    create: (body: { report_type: string; source_id?: string; title?: string }) =>
+    create: (body: {
+      report_type: string;
+      source_id?: string;
+      project_id?: string;
+      title?: string;
+    }) =>
       request<ReportItem>("/reports", { method: "POST", body: JSON.stringify(body) }),
   },
   agents: {

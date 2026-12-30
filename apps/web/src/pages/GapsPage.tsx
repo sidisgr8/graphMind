@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, SearchCode } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Compass, Lightbulb, Loader2, SearchCode } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
@@ -41,8 +42,8 @@ export function GapsPage() {
           <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Discovery</p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Research gaps</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Potential opportunities derived from repeated limitations, abstracts, and sparse Model
-            × Dataset cells.
+            Open questions and synthesis opportunities derived from repeated caveats, abstracts,
+            and shared concepts across your papers.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -120,6 +121,34 @@ export function GapsPage() {
                   ))}
                 </ul>
               )}
+              {g.rationale && (
+                <p className="text-xs text-ink-muted">
+                  <span className="font-medium text-ink">Why flagged:</span> {g.rationale}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  {g.suggested_searches.map((q) => (
+                    <Link
+                      key={q}
+                      to={`/discover?q=${encodeURIComponent(q)}${
+                        g.project_id ? `&project=${g.project_id}` : ""
+                      }`}
+                      className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-[11px] text-ink-muted transition-colors hover:border-accent/50 hover:text-accent"
+                    >
+                      <Compass className="h-3 w-3" />
+                      {q}
+                    </Link>
+                  ))}
+                </div>
+                <Link
+                  to={`/hypotheses${g.project_id ? `?project=${g.project_id}` : ""}`}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                >
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  Turn into hypothesis
+                </Link>
+              </div>
               <p className="text-[11px] italic text-ink-subtle">{g.limitations_note}</p>
             </Card>
           ))}

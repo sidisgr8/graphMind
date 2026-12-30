@@ -72,7 +72,7 @@ def test_reviews_gaps_hypotheses_experiments_and_exports(
             json={"hypothesis_id": hyp_id},
         )
         assert exp.status_code == 201
-        assert "class ExperimentConfig" in exp.json()["code_template_py"]
+        assert "class StudyConfig" in exp.json()["code_template_py"]
         exp_id = exp.json()["id"]
 
         logged = client.post(
@@ -102,7 +102,7 @@ def test_reviews_gaps_hypotheses_experiments_and_exports(
 
         csv_res = client.get(f"/api/v1/reports/{rep_id}/export?format=csv")
         assert csv_res.status_code == 200
-        assert b"Field,Value" in csv_res.content
+        assert b"key,title,content_md" in csv_res.content
 
         json_res = client.get(f"/api/v1/reports/{rep_id}/export?format=json")
         assert json_res.status_code == 200

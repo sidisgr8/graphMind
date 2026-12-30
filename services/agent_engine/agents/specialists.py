@@ -317,162 +317,186 @@ class ResearchIdeaAgent:
     def run(
         self, db: Session, owner_id: str, project_id: str | None = None
     ) -> ResearchOpportunitySet:
-        papers, _, analyses = _load_scoped_papers(db, owner_id, project_id)
+        from services.knowledge_engine.extractor import _clip_word_boundary
+
+        papers, meta_map, analyses = _load_scoped_papers(db, owner_id, project_id)
         if not papers:
             return ResearchOpportunitySet(gaps=[], hypotheses=[], papers_analyzed=0)
 
         gaps: list[ProposedGap] = []
         hypotheses: list[ProposedHypothesis] = []
 
-        # 1. Repeated limitation patterns across PDFs (plus abstract fallback when no PDF uploaded)
-        limitation_themes = {
-            "latency & computational cost": ("latency", "cost", "compute", "slow", "expensive"),
-            "entity/extraction noise": ("entity", "extraction", "error", "noise", "parsing"),
-            "scalability on long documents": ("long document", "long corpora", "scale", "chunk"),
-            "hallucination & faithfulness": ("hallucinat", "ungrounded", "faithful", "factual"),
-        }
-        for theme, keywords in limitation_themes.items():
-            matched_papers: list[str] = []
-            matched_quotes: list[str] = []
-            for pid, analysis in analyses.items():
-                for lim in analysis.limitations:
-                    if any(kw in lim.statement.lower() for kw in keywords):
-                        if pid not in matched_papers:
-                            matched_papers.append(pid)
-                        matched_quotes.append(f"{lim.statement} [p.{lim.page_ref or '?'}]")
-                        break
-            # Also check imported paper abstracts when full PDF analysis isn't available yet
-            for paper in papers:
-                if paper.id in matched_papers or paper.id in analyses or not paper.abstract:
-                    continue
-                if any(kw in paper.abstract.lower() for kw in keywords):
-                    matched_papers.append(paper.id)
-                    matched_quotes.append(
-                        f"{paper.title}: {paper.abstract[:220]}… [from abstract]"
-                    )
-            if matched_papers:
-                if len(matched_papers) >= 3:
-                    conf = "high"
-                elif len(matched_papers) >= 2:
-                    conf = "medium"
-                else:
-                    conf = "low"
-                gaps.append(
-                    ProposedGap(
-                        title=f"Mitigating {theme}",
-                        gap_type="repeated_limitation",
-                        statement=(
-                            f"{len(matched_papers)} paper(s) in this scope address or report "
-                            f"constraints related to {theme}, indicating an active opportunity "
-                            "for further study."
-                        ),
-                        supporting_paper_ids=matched_papers,
-                        supporting_evidence=matched_quotes[:4],
-                        contradicting_evidence=[],
-                        rationale=(
-                            "Derived from extracted limitation statements and imported paper "
-                            "abstracts."
-                        ),
-                        confidence=conf,  # type: ignore[arg-type]
-                        limitations_note=(
-                            "Reflects only papers currently indexed in this workspace; does not "
-                            "rule out newer solutions in external literature."
-                        ),
-                        suggested_searches=[f"{theme} mitigation retrieval augmented generation"],
-                    )
-                )
+        # Collect grounded concepts, datasets, metrics, findings, and limitations from PDFs
+        # OR abstract-based extraction (strictly grounded in real text, never ML boilerplate!).
+        concept_papers: dict[str, set[str]] = defaultdict(set)
+        dataset_papers: dict[str, set[str]] = defaultdict(set)
+        metric_counts: Counter[str] = Counter()
+        lim_entries: list[tuple[str, str, str]] = []  # (paper_id, paper_title, statement)
 
-        # Fallback: if no theme matched yet, note that PDFs should be uploaded for deeper coverage
-        if not gaps and papers:
+        for paper in papers:
+            analysis = analyses.get(paper.id)
+            if analysis is not None:
+                for m in analysis.models_or_algorithms:
+                    concept_papers[m].add(paper.id)
+                for d in analysis.datasets:
+                    dataset_papers[d].add(paper.id)
+                for met in analysis.evaluation_metrics:
+                    metric_counts[met] += 1
+                for lim in analysis.limitations[:2]:
+                    lim_entries.append((paper.id, paper.title, lim.statement))
+            else:
+                ext_nodes, _ = extract_paper_graph(paper, meta_map.get(paper.id))
+                for n in ext_nodes:
+                    if n.node_type == "Model":
+                        concept_papers[n.label].add(paper.id)
+                    elif n.node_type == "Dataset":
+                        dataset_papers[n.label].add(paper.id)
+                    elif n.node_type == "Metric":
+                        metric_counts[n.label] += 1
+                    elif n.node_type == "Limitation":
+                        full_stmt = (
+                            str(n.properties.get("full_statement"))
+                            if n.properties and n.properties.get("full_statement")
+                            else n.label
+                        )
+                        lim_entries.append((paper.id, paper.title, full_stmt))
+
+        shared_concepts = sorted(
+            [(c, ps) for c, ps in concept_papers.items() if len(ps) >= 2],
+            key=lambda kv: (-len(kv[1]), kv[0].lower()),
+        )
+        all_concepts_ranked = sorted(
+            concept_papers.items(),
+            key=lambda kv: (-len(kv[1]), kv[0].lower()),
+        )
+        top_concepts = [c for c, _ in all_concepts_ranked[:4]]
+        top_datasets = [
+            d for d, _ in sorted(dataset_papers.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:3]
+        ]
+        top_metrics = [m for m, _ in metric_counts.most_common(4)]
+
+        # 1. Grounded open challenges & limitations directly quoted from paper text/abstracts
+        if lim_entries:
+            lim_paper_ids = list(dict.fromkeys(pid for pid, _, _ in lim_entries))
+            lim_quotes = [
+                f"{title}: “{_clip_word_boundary(stmt, 200)}”"
+                for _, title, stmt in lim_entries[:4]
+            ]
+            focus_label = (
+                f" ({', '.join(c for c, _ in shared_concepts[:2])})" if shared_concepts else ""
+            )
+            conf = (
+                "high"
+                if len(lim_paper_ids) >= 3
+                else "medium"
+                if len(lim_paper_ids) >= 2
+                else "low"
+            )
+            search_terms = " ".join(top_concepts[:3]) if top_concepts else papers[0].title[:50]
             gaps.append(
                 ProposedGap(
-                    title="Full-text PDF evaluation coverage gap",
-                    gap_type="coverage_gap",
+                    title=f"Open challenges & limitations{focus_label}",
+                    gap_type="repeated_limitation",
                     statement=(
-                        f"{len(papers)} paper(s) are collected in this scope, but full PDF "
-                        "methods, datasets, and limitations have not yet been extracted."
+                        f"{len(lim_paper_ids)} paper(s) in this collection explicitly report "
+                        "methodological caveats, false-positive risks, or unresolved limitations "
+                        "that warrant follow-up validation."
                     ),
-                    supporting_paper_ids=[p.id for p in papers[:5]],
-                    supporting_evidence=[f"Metadata imported: {p.title}" for p in papers[:3]],
+                    supporting_paper_ids=lim_paper_ids,
+                    supporting_evidence=lim_quotes,
                     contradicting_evidence=[],
-                    rationale="Upload open-access PDFs for deeper cross-paper gap analysis.",
-                    confidence="low",
-                    limitations_note="Metadata-only gap; upload PDFs to inspect full results.",
-                    suggested_searches=[f"{papers[0].title[:60]} benchmark limitations"],
+                    rationale=(
+                        "Extracted verbatim from limitation statements in analyzed PDFs and "
+                        "imported paper abstracts."
+                    ),
+                    confidence=conf,  # type: ignore[arg-type]
+                    limitations_note=(
+                        "Reflects only papers currently in this workspace; run broader searches "
+                        "to verify whether newer studies have resolved these caveats."
+                    ),
+                    suggested_searches=[f"{search_terms} limitations validation review"],
                 )
             )
 
-        # 2. Under-explored Model x Dataset combinations
-        all_models: Counter[str] = Counter()
-        all_datasets: Counter[str] = Counter()
-        observed_pairs: set[tuple[str, str]] = set()
-        for analysis in analyses.values():
-            for m in analysis.models_or_algorithms:
-                all_models[m] += 1
-            for d in analysis.datasets:
-                all_datasets[d] += 1
-            for m in analysis.models_or_algorithms:
-                for d in analysis.datasets:
-                    observed_pairs.add((m, d))
-
-        missing_combo: tuple[str, str] | None = None
-        for m, _ in all_models.most_common(5):
-            for d, _ in all_datasets.most_common(5):
-                if (m, d) not in observed_pairs:
-                    missing_combo = (m, d)
-                    break
-            if missing_combo:
-                break
-
-        if missing_combo:
-            m_name, d_name = missing_combo
+        # 2. Validation / coverage gap for shared concepts lacking joint evaluation
+        if len(shared_concepts) >= 2:
+            c1, ps1 = shared_concepts[0]
+            c2, ps2 = shared_concepts[1]
+            joint = ps1 & ps2
+            union_ids = list(ps1 | ps2)
             gaps.append(
                 ProposedGap(
-                    title=f"Unexplored evaluation: {m_name} on {d_name}",
+                    title=f"Cross-study synthesis needed: {c1} & {c2}",
                     gap_type="under_explored_combo",
                     statement=(
-                        f"Both '{m_name}' and '{d_name}' appear in your collection, but no "
-                        "analyzed paper jointly evaluates them."
+                        f"Both '{c1}' ({len(ps1)} papers) and '{c2}' ({len(ps2)} papers) recur "
+                        f"across this collection, with {len(joint)} paper(s) addressing them "
+                        "together. Standardized comparison across both conditions remains open."
                     ),
-                    supporting_paper_ids=list(analyses.keys())[:5],
+                    supporting_paper_ids=union_ids[:5],
                     supporting_evidence=[
-                        f"'{m_name}' appears in {all_models[m_name]} paper(s).",
-                        f"'{d_name}' appears in {all_datasets[d_name]} paper(s).",
+                        f"'{c1}' appears in {len(ps1)} paper(s) in scope.",
+                        f"'{c2}' appears in {len(ps2)} paper(s) in scope.",
                     ],
                     contradicting_evidence=[],
-                    rationale="Sparse cell detected in the extracted Model x Dataset matrix.",
-                    confidence="low",
-                    limitations_note=(
-                        "Absence inside a small workspace collection does not establish global "
-                        "novelty; run broader searches first."
+                    rationale=(
+                        "Derived from co-occurrence of key domain concepts extracted across "
+                        "your workspace papers."
                     ),
-                    suggested_searches=[f"{m_name} {d_name} benchmark evaluation"],
+                    confidence="medium" if len(union_ids) >= 3 else "low",
+                    limitations_note=(
+                        "Concept recurrence inside a small collection indicates relevance, not "
+                        "proven novelty across the entire literature."
+                    ),
+                    suggested_searches=[f"{c1} {c2} comparative study"],
                 )
             )
 
-        # 3. Generate testable hypotheses anchored to identified gaps
-        top_datasets = [d for d, _ in all_datasets.most_common(3)]
-        top_models = [m for m, _ in all_models.most_common(3)]
-        all_metrics = sorted(
-            {m for a in analyses.values() for m in a.evaluation_metrics}
-        )[:4]
+        # 3. Full-text PDF coverage gap if metadata-only papers dominate
+        unparsed = [p for p in papers if p.id not in analyses]
+        if unparsed:
+            gaps.append(
+                ProposedGap(
+                    title="Full-text PDF verification needed",
+                    gap_type="coverage_gap",
+                    statement=(
+                        f"{len(unparsed)} of {len(papers)} paper(s) rely on abstracts and "
+                        "metadata only. Upload full PDFs to inspect quantitative tables, "
+                        "experimental controls, and page-cited limitations."
+                    ),
+                    supporting_paper_ids=[p.id for p in unparsed[:5]],
+                    supporting_evidence=[f"Abstract only: {p.title}" for p in unparsed[:3]],
+                    contradicting_evidence=[],
+                    rationale="Full-text analysis yields deeper evidence than abstracts alone.",
+                    confidence="low",
+                    limitations_note="Metadata-only warning; not a scientific literature gap.",
+                    suggested_searches=[
+                        f"{_clip_word_boundary(unparsed[0].title, 55)} open access PDF"
+                    ],
+                )
+            )
 
+        # 4. Generate honest, domain-grounded hypotheses (ZERO hardcoded ML benchmarks!)
         for gap in gaps[:3]:
+            if gap.gap_type == "coverage_gap":
+                continue
+            method_label = ", ".join(top_concepts[:2]) if top_concepts else "primary methods"
             hypotheses.append(
                 ProposedHypothesis(
                     statement=(
-                        f"Addressing '{gap.title}' through controlled ablation and adaptive "
-                        "retrieval strategies will improve evidence quality without increasing "
-                        "unsupported claims."
+                        f"Systematically testing {method_label} under controlled conditions "
+                        f"designed to address '{gap.title}' will clarify conflicting claims "
+                        "and tighten empirical uncertainty bounds."
                     ),
                     motivation=gap.statement,
                     gap_title=gap.title,
                     supporting_paper_ids=gap.supporting_paper_ids,
-                    methodologies=top_models or ["Hybrid retrieval", "Adaptive GraphRAG"],
-                    suggested_datasets=top_datasets or ["HotpotQA", "SciFact"],
-                    evaluation_metrics=all_metrics or ["F1", "Exact Match", "MRR", "Latency"],
+                    methodologies=top_concepts[:4] or ["Controlled comparative study"],
+                    suggested_datasets=top_datasets,
+                    evaluation_metrics=top_metrics,
                     feasibility_note=(
-                        "Feasible using open scholarly benchmarks and reproducible ablations."
+                        "Refinement recommended: specify domain-appropriate datasets, "
+                        "controls, and primary outcome measures before running experiments."
                     ),
                     limitations_note=gap.limitations_note,
                 )
