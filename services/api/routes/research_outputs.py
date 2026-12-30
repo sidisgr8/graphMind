@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from services.agent_engine.agents.specialists import ResearchIdeaAgent
+from services.agent_engine.llm.client import LLMClient
 from services.api.core.database import get_db
 from services.api.core.exceptions import AppError, NotFoundError
 from services.api.deps import AuthContext, get_auth_context
@@ -23,11 +24,33 @@ from services.api.models.discovery_outputs import (
     ResearchGap,
 )
 from services.api.models.document import PaperMetadata
-from services.api.models.research import ProjectPaper, ResearchPaper
+from services.api.models.research import ProjectPaper, ResearchPaper, ResearchProject
+from services.api.routes.chat import get_llm_client
 from services.api.schemas.common import MessageResponse
 from services.report_engine.experiment_planner import build_experiment_plan_payload
 from services.report_engine.exporters import export_csv, export_json, export_markdown, export_pdf
-from services.report_engine.literature_review import REVIEW_DISCLAIMER, build_literature_review
+from services.report_engine.literature_review import (
+    REVIEW_DISCLAIMER,
+    build_literature_review_with_llm,
+)
+
+
+def _project_context_str(db: Session, owner_id: str, project_id: str | None) -> str:
+    if not project_id:
+        return ""
+    proj = (
+        db.query(ResearchProject)
+        .filter(ResearchProject.id == project_id, ResearchProject.owner_id == owner_id)
+        .first()
+    )
+    if proj is None:
+        return ""
+    parts = [f"Title: {proj.title}"]
+    if proj.domain:
+        parts.append(f"Domain: {proj.domain}")
+    if proj.research_question:
+        parts.append(f"Research question: {proj.research_question}")
+    return " | ".join(parts)
 
 router = APIRouter(tags=["research-discovery"])
 
@@ -305,10 +328,11 @@ def list_reviews(
 
 
 @router.post("/reviews", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
-def generate_review(
+async def generate_review(
     payload: ReviewCreateRequest,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
+    llm: LLMClient | None = Depends(get_llm_client),
 ) -> ReviewResponse:
     pq = db.query(ProjectPaper.paper_id).filter(ProjectPaper.owner_id == auth.user.id)
     if payload.project_id:
@@ -340,7 +364,9 @@ def generate_review(
 
     metas = db.query(PaperMetadata).filter(PaperMetadata.paper_id.in_([p.id for p in papers])).all()
     meta_map = {m.paper_id: m for m in metas}
-    sections, refs = build_literature_review(payload.topic, papers, meta_map, depth=payload.depth)
+    sections, refs = await build_literature_review_with_llm(
+        payload.topic, papers, meta_map, depth=payload.depth, llm=llm
+    )
 
     review = LiteratureReview(
         owner_id=auth.user.id,
@@ -418,12 +444,20 @@ def list_gaps(
 
 
 @router.post("/research-gaps/analyze", response_model=list[GapResponse], status_code=201)
-def analyze_gaps(
+async def analyze_gaps(
     payload: GapAnalyzeRequest,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
+    llm: LLMClient | None = Depends(get_llm_client),
 ) -> list[GapResponse]:
-    opps = ResearchIdeaAgent().run(db=db, owner_id=auth.user.id, project_id=payload.project_id)
+    ctx = _project_context_str(db, auth.user.id, payload.project_id)
+    opps = await ResearchIdeaAgent().run_with_llm(
+        db=db,
+        owner_id=auth.user.id,
+        project_id=payload.project_id,
+        llm=llm,
+        project_context=ctx,
+    )
     created: list[ResearchGap] = []
     for g in opps.gaps:
         row = ResearchGap(
@@ -502,12 +536,20 @@ def list_hypotheses(
 
 
 @router.post("/hypotheses/generate", response_model=list[HypothesisResponse], status_code=201)
-def generate_hypotheses(
+async def generate_hypotheses(
     payload: HypothesisGenerateRequest,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
+    llm: LLMClient | None = Depends(get_llm_client),
 ) -> list[HypothesisResponse]:
-    opps = ResearchIdeaAgent().run(db=db, owner_id=auth.user.id, project_id=payload.project_id)
+    ctx = _project_context_str(db, auth.user.id, payload.project_id)
+    opps = await ResearchIdeaAgent().run_with_llm(
+        db=db,
+        owner_id=auth.user.id,
+        project_id=payload.project_id,
+        llm=llm,
+        project_context=ctx,
+    )
     created: list[Hypothesis] = []
     for h in opps.hypotheses:
         row = Hypothesis(

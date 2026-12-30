@@ -120,11 +120,21 @@ def _extract_abstract_fields(paper: ResearchPaper) -> dict[str, str]:
     full_text = f"{paper.title}. {abstract}".strip()
     sentences = _split_sentences(abstract)
 
-    # Objective: first 1–2 crisp sentences (no mid-word slice!)
-    objective = " ".join(sentences[:2]) if sentences else ""
+    # Pick non-overlapping sentences across Objective -> Methodology -> Contributions when possible
+    used: set[str] = set()
+    obj_sents = sentences[:2]
+    objective = " ".join(obj_sents)
+    used.update(obj_sents)
 
-    # Methodology: sentences describing what the paper proposes/builds
-    methodology = _pick_sentences(sentences, _METHOD_KW, limit=2)
+    def _pick_distinct(keywords: tuple[str, ...], limit: int = 2) -> str:
+        fresh = [s for s in sentences if s not in used and any(k in s.lower() for k in keywords)]
+        picked = fresh[:limit] if fresh else []
+        if not picked:
+            picked = [s for s in sentences if any(k in s.lower() for k in keywords)][:limit]
+        used.update(picked)
+        return " ".join(picked)
+
+    methodology = _pick_distinct(_METHOD_KW, limit=2)
 
     # Models / algorithms (normalized & deduplicated)
     seen_models: set[str] = set()
@@ -159,7 +169,7 @@ def _extract_abstract_fields(paper: ResearchPaper) -> dict[str, str]:
     if not findings:
         findings = _pick_sentences(sentences, _FINDING_KW, limit=2)
 
-    contributions = _pick_sentences(sentences, _CONTRIBUTION_KW, limit=2)
+    contributions = _pick_distinct(_CONTRIBUTION_KW, limit=2)
     future_work = _pick_sentences(sentences, _FUTURE_KW, limit=2)
 
     # Include scholarly topics subtly if helpful when abstract has no datasets/metrics
@@ -235,9 +245,9 @@ def build_comparison_matrix(
     dimensions = [
         ("research_objective", "Research objective"),
         ("methodology", "Methodology"),
-        ("models", "Models / algorithms"),
-        ("datasets", "Datasets"),
-        ("metrics", "Evaluation metrics"),
+        ("models", "Methods / concepts / instruments"),
+        ("datasets", "Datasets / targets"),
+        ("metrics", "Metrics / observables"),
         ("findings", "Key findings"),
         ("limitations", "Limitations"),
         ("contributions", "Contributions"),

@@ -40,8 +40,20 @@ def _pdf_safe_text(text: str) -> str:
     s = re.sub(r"\*([^*\n]+)\*", r"\1", s)
     s = (
         s.translate(_SUB_MAP)
-        .replace("–", "-")
-        .replace("—", "-")
+        .replace("\u2010", "-")   # hyphen (Krissansen-Totton, Lustig-Yaeger)
+        .replace("\u2011", "-")   # non-breaking hyphen
+        .replace("\u2012", "-")   # figure dash
+        .replace("\u2013", "-")   # en dash
+        .replace("\u2014", "-")   # em dash
+        .replace("\u2212", "-")   # minus sign
+        .replace("\u03bc", "\u00b5")  # Greek mu -> Latin-1 micro sign (1.06 µm!)
+        .replace("\u03b1", "alpha")
+        .replace("\u03b2", "beta")
+        .replace("\u03b3", "gamma")
+        .replace("\u03bb", "lambda")
+        .replace("\u2264", "<=")
+        .replace("\u2265", ">=")
+        .replace("\u2248", "~")
         .replace("“", '"')
         .replace("”", '"')
         .replace("’", "'")
@@ -230,7 +242,8 @@ def export_pdf(title: str, content_md: str, subtitle: str = "") -> bytes:
 
         if line.startswith("## "):
             heading = _pdf_safe_text(line[3:].strip())
-            _ensure_space(34)
+            # Prevent orphan section headings left alone at the bottom of a page
+            _ensure_space(76)
             y += 6
             for hl in _wrap_text(heading, "hebo", 12.0, usable_w):
                 page.insert_text((margin_x, y + 10), hl, fontsize=12.0, fontname="hebo", color=navy)

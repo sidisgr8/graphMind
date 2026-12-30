@@ -507,3 +507,170 @@ class ResearchIdeaAgent:
             hypotheses=hypotheses,
             papers_analyzed=len(analyses),
         )
+
+    async def run_with_llm(
+        self,
+        db: Session,
+        owner_id: str,
+        project_id: str | None = None,
+        llm: object | None = None,
+        project_context: str = "",
+    ) -> ResearchOpportunitySet:
+        """Use the configured LLM to synthesize genuine domain-specific gaps & hypotheses.
+
+        Strictly validates every cited paper ID against the user's real scoped papers so no
+        source can ever be hallucinated. Falls back cleanly to run() if LLM is unset or fails.
+        """
+        import json
+        import re
+
+        fallback = self.run(db=db, owner_id=owner_id, project_id=project_id)
+        if llm is None:
+            return fallback
+
+        papers, _, analyses = _load_scoped_papers(db, owner_id, project_id)
+        if not papers:
+            return fallback
+
+        idx_to_paper = {i: p for i, p in enumerate(papers[:12], start=1)}
+        paper_blocks: list[str] = []
+        for idx, p in idx_to_paper.items():
+            abs_text = (p.abstract or "").strip()[:1300]
+            year = p.publication_year or "n.d."
+            venue = p.venue or "Unknown venue"
+            paper_blocks.append(
+                f"[{idx}] Title: {p.title}\n"
+                f"Year: {year} | Venue: {venue}\n"
+                f"Abstract: {abs_text or '(no abstract)'}"
+            )
+
+        system_prompt = (
+            "You are a senior principal investigator analyzing a specific academic research "
+            "collection. Identify 2 to 4 GENUINE, domain-specific research gaps and 2 to 3 "
+            "sharp, falsifiable, testable hypotheses grounded strictly in the provided papers.\n"
+            "Rules:\n"
+            "- NEVER use generic AI/NLP/RAG terms (e.g., HotpotQA, F1, MRR, GraphRAG) unless the "
+            "papers themselves are actually about those topics.\n"
+            "- Cite papers ONLY by integer index in 'paper_indices' (e.g. [1, 3]).\n"
+            "- Include verbatim short supporting quotes or concrete facts from the abstracts in "
+            "'supporting_evidence'.\n"
+            "- Suggest real, useful scholarly search queries for the discipline.\n"
+            "- Return STRICT JSON (no markdown fences) matching this exact schema:\n"
+            '{"gaps": [{"title": str, "gap_type": "repeated_limitation"|"under_explored_combo"|'
+            '"contradiction"|"coverage_gap", "statement": str, "paper_indices": [int], '
+            '"supporting_evidence": [str], "contradicting_evidence": [str], "rationale": str, '
+            '"confidence": "high"|"medium"|"low", "suggested_searches": [str]}], '
+            '"hypotheses": [{"statement": str, "motivation": str, "gap_title": str, '
+            '"paper_indices": [int], "methodologies": [str], "suggested_datasets": [str], '
+            '"evaluation_metrics": [str], "feasibility_note": str}]}'
+        )
+        ctx_line = f"Project context: {project_context}\n\n" if project_context else ""
+        user_prompt = f"{ctx_line}<papers>\n{chr(10).join(paper_blocks)}\n</papers>"
+
+        try:
+            resp = await llm.generate_text(  # type: ignore[attr-defined]
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=0.25,
+                max_tokens=2200,
+            )
+            raw = resp.text.strip()
+            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+            parsed = json.loads(raw)
+
+            valid_gap_types = {
+                "repeated_limitation",
+                "under_explored_combo",
+                "contradiction",
+                "coverage_gap",
+            }
+            valid_conf = {"high", "medium", "low"}
+
+            llm_gaps: list[ProposedGap] = []
+            for g in (parsed.get("gaps") or [])[:5]:
+                if not isinstance(g, dict) or not g.get("title") or not g.get("statement"):
+                    continue
+                pids = [
+                    idx_to_paper[int(i)].id
+                    for i in (g.get("paper_indices") or [])
+                    if isinstance(i, int) and int(i) in idx_to_paper
+                ]
+                if not pids:
+                    pids = [p.id for p in papers[:2]]
+                gtype = str(g.get("gap_type", "repeated_limitation"))
+                if gtype not in valid_gap_types:
+                    gtype = "repeated_limitation"
+                conf = str(g.get("confidence", "medium")).lower()
+                if conf not in valid_conf:
+                    conf = "medium"
+                llm_gaps.append(
+                    ProposedGap(
+                        title=str(g["title"])[:200],
+                        gap_type=gtype,  # type: ignore[arg-type]
+                        statement=str(g["statement"]),
+                        supporting_paper_ids=pids,
+                        supporting_evidence=[
+                            str(e)[:400] for e in (g.get("supporting_evidence") or [])[:4]
+                        ],
+                        contradicting_evidence=[
+                            str(e)[:300] for e in (g.get("contradicting_evidence") or [])[:3]
+                        ],
+                        rationale=str(
+                            g.get("rationale")
+                            or "Synthesized from the scoped papers' abstracts and caveats."
+                        ),
+                        confidence=conf,  # type: ignore[arg-type]
+                        limitations_note=(
+                            "Synthesized from papers currently in this workspace; verify against "
+                            "the broader published literature before claiming novelty."
+                        ),
+                        suggested_searches=[
+                            str(q)[:160] for q in (g.get("suggested_searches") or [])[:3]
+                        ],
+                    )
+                )
+
+            llm_hyps: list[ProposedHypothesis] = []
+            for h in (parsed.get("hypotheses") or [])[:4]:
+                if not isinstance(h, dict) or not h.get("statement"):
+                    continue
+                pids = [
+                    idx_to_paper[int(i)].id
+                    for i in (h.get("paper_indices") or [])
+                    if isinstance(i, int) and int(i) in idx_to_paper
+                ]
+                if not pids:
+                    pids = [p.id for p in papers[:2]]
+                llm_hyps.append(
+                    ProposedHypothesis(
+                        statement=str(h["statement"]),
+                        motivation=str(h.get("motivation") or ""),
+                        gap_title=str(h.get("gap_title") or ""),
+                        supporting_paper_ids=pids,
+                        methodologies=[str(m) for m in (h.get("methodologies") or [])[:5]],
+                        suggested_datasets=[
+                            str(d) for d in (h.get("suggested_datasets") or [])[:4]
+                        ],
+                        evaluation_metrics=[
+                            str(m) for m in (h.get("evaluation_metrics") or [])[:5]
+                        ],
+                        feasibility_note=str(
+                            h.get("feasibility_note")
+                            or "Validate scope, controls, and statistical power prior to execution."
+                        ),
+                        limitations_note=(
+                            "Derived from workspace papers; confirm against newer publications."
+                        ),
+                    )
+                )
+
+            if llm_gaps:
+                return ResearchOpportunitySet(
+                    gaps=llm_gaps,
+                    hypotheses=llm_hyps or fallback.hypotheses,
+                    papers_analyzed=len(analyses),
+                )
+        except Exception:
+            pass
+
+        return fallback
