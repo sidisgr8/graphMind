@@ -37,15 +37,48 @@ class DiscoveryService:
         self.timeout_seconds = timeout_seconds
         self.cache = cache if cache is not None else DiscoveryCache()
         self.transport = transport
+        # Track short per-provider cooldowns after HTTP 429 so searches stay fast (~1s vs 15s)
+        self._cooldown_until: dict[str, float] = {}
+        self._cooldown_seconds = 90.0
 
     async def _run_provider(
         self, client: httpx.AsyncClient, provider: ScholarlyProvider, filters: SearchFilters
     ) -> tuple[list[DiscoveredPaper], ProviderStatus]:
+        now = time.monotonic()
+        until = self._cooldown_until.get(provider.name, 0.0)
+        if now < until:
+            remaining = int(until - now)
+            return [], ProviderStatus(
+                provider=provider.name,
+                status="rate_limited",
+                latency_ms=0,
+                message=(
+                    f"Temporarily skipped after rate limit ({remaining}s cooldown). "
+                    "Add a provider API key to raise limits."
+                ),
+            )
+
         start = time.perf_counter()
         try:
-            papers = await asyncio.wait_for(
-                provider.search(client, filters), timeout=self.timeout_seconds
-            )
+            try:
+                papers = await asyncio.wait_for(
+                    provider.search(client, filters), timeout=self.timeout_seconds
+                )
+            except httpx.HTTPStatusError as first_exc:
+                if first_exc.response.status_code == 429:
+                    retry_after = first_exc.response.headers.get("Retry-After", "")
+                    delay = 0.7
+                    if retry_after.isdigit() and int(retry_after) <= 2:
+                        delay = float(retry_after)
+                    elif retry_after.isdigit() and int(retry_after) > 2:
+                        raise
+                    await asyncio.sleep(delay)
+                    papers = await asyncio.wait_for(
+                        provider.search(client, filters), timeout=self.timeout_seconds
+                    )
+                else:
+                    raise
+            self._cooldown_until.pop(provider.name, None)
             elapsed = int((time.perf_counter() - start) * 1000)
             return papers, ProviderStatus(
                 provider=provider.name,
@@ -64,11 +97,15 @@ class DiscoveryService:
         except httpx.HTTPStatusError as exc:
             elapsed = int((time.perf_counter() - start) * 1000)
             if exc.response.status_code == 429:
+                self._cooldown_until[provider.name] = time.monotonic() + self._cooldown_seconds
                 return [], ProviderStatus(
                     provider=provider.name,
                     status="rate_limited",
                     latency_ms=elapsed,
-                    message="Provider rate limit reached. Try again shortly or add an API key.",
+                    message=(
+                        "Provider rate limit reached on this server IP; cooling down for 90s "
+                        "so searches stay fast. Add a free API key to lift limits."
+                    ),
                 )
             return [], ProviderStatus(
                 provider=provider.name,
@@ -95,7 +132,11 @@ class DiscoveryService:
 
         start = time.perf_counter()
         selected = [self.providers[p] for p in filters.providers if p in self.providers]
-        headers = {"User-Agent": "GraphMind/0.1 (research intelligence platform)"}
+        headers = {
+            "User-Agent": (
+                "GraphMind/0.2 (https://github.com/sidisgr8/graphMind; academic research tool)"
+            )
+        }
 
         async with httpx.AsyncClient(
             timeout=self.timeout_seconds,

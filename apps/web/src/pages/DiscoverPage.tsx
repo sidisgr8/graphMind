@@ -312,19 +312,20 @@ export function DiscoverPage() {
               {searchResult.provider_statuses.map((st) => (
                 <Badge
                   key={st.provider}
+                  title={st.message || `${st.latency_ms} ms`}
                   tone={
                     st.status === "ok"
                       ? "teal"
                       : st.status === "rate_limited"
-                        ? "amber"
-                        : "red"
+                        ? "neutral"
+                        : "amber"
                   }
                 >
                   {PROVIDER_LABELS[st.provider]}:{" "}
                   {st.status === "ok"
                     ? `${st.result_count}`
                     : st.status === "rate_limited"
-                      ? "rate limited"
+                      ? "busy (skipped)"
                       : st.status}
                 </Badge>
               ))}
@@ -335,7 +336,8 @@ export function DiscoverPage() {
                 value={targetProjectId}
                 onChange={(e) => setTargetProjectId(e.target.value)}
                 aria-label="Import target project"
-                className="h-8 rounded-md border border-line bg-paper px-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+                className="h-8 max-w-[240px] rounded-md border border-line bg-paper px-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+                style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
               >
                 <option value="">General Library</option>
                 {(projectsData?.items || []).map((p) => (

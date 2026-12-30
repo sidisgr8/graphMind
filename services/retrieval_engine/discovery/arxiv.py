@@ -31,7 +31,8 @@ class ArxivProvider(ScholarlyProvider):
     async def search(
         self, client: httpx.AsyncClient, filters: SearchFilters
     ) -> list[DiscoveredPaper]:
-        terms = [f"all:{filters.query}"]
+        query_words = [w for w in re.findall(r"[A-Za-z0-9-]+", filters.query) if len(w) >= 2]
+        terms = [f"all:{w}" for w in query_words[:6]] if query_words else [f"all:{filters.query}"]
         if filters.author:
             terms.append(f"au:{filters.author}")
         search_query = " AND ".join(terms)
