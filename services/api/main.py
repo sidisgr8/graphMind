@@ -101,16 +101,27 @@ def create_app() -> FastAPI:
     async def handle_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        # Strip raw submitted 'input' values so passwords or tokens never echo in 422 bodies
-        sanitized_errors = [
-            {k: v for k, v in err.items() if k != "input"} for err in exc.errors()
-        ]
+        # Strip raw submitted 'input' values and stringify 'ctx' exceptions so JSON never crashes
+        sanitized_errors: list[dict[str, object]] = []
+        first_msg = "Invalid request payload."
+        for err in exc.errors():
+            clean: dict[str, object] = {}
+            for k, v in err.items():
+                if k == "input":
+                    continue
+                if k == "ctx" and isinstance(v, dict):
+                    clean[k] = {ck: str(cv) for ck, cv in v.items()}
+                else:
+                    clean[k] = v
+            sanitized_errors.append(clean)
+            if first_msg == "Invalid request payload." and isinstance(err.get("msg"), str):
+                first_msg = err["msg"].removeprefix("Value error, ")
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={
                 "error": {
                     "code": "VALIDATION_ERROR",
-                    "message": "Invalid request payload.",
+                    "message": first_msg,
                     "details": {"fields": sanitized_errors},
                     "request_id": getattr(request.state, "request_id", None),
                 }

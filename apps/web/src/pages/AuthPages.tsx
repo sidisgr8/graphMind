@@ -2,13 +2,23 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { MailCheck } from "lucide-react";
 import { z } from "zod";
 import { AuthLayout } from "@/layouts/Layouts";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Input, Label } from "@/components/ui/Field";
+import { Input, Label, PasswordInput, PasswordStrengthChecklist } from "@/components/ui/Field";
 import { api, ApiError } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
+
+const strongPasswordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters.")
+  .max(128, "Password must be 128 characters or fewer.")
+  .regex(/[A-Z]/, "Include at least one uppercase letter (A-Z).")
+  .regex(/[a-z]/, "Include at least one lowercase letter (a-z).")
+  .regex(/[0-9]/, "Include at least one number (0-9).")
+  .regex(/[^A-Za-z0-9\s]/, "Include at least one special character (e.g. !@#$%).");
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address."),
@@ -19,7 +29,7 @@ const registerSchema = z.object({
   full_name: z.string().min(2, "Enter your full name."),
   email: z.string().email("Enter a valid email address."),
   institution: z.string().max(200).optional(),
-  password: z.string().min(8, "Password must be at least 8 characters."),
+  password: strongPasswordSchema,
 });
 
 const forgotSchema = z.object({
@@ -28,7 +38,7 @@ const forgotSchema = z.object({
 
 const resetSchema = z
   .object({
-    new_password: z.string().min(8, "Password must be at least 8 characters.").max(128),
+    new_password: strongPasswordSchema,
     confirm_password: z.string().min(1, "Please confirm your new password."),
   })
   .refine((data) => data.new_password === data.confirm_password, {
@@ -41,22 +51,46 @@ export function LoginPage() {
   const location = useLocation();
   const setSession = useAuthStore((s) => s.setSession);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState<string | null>(null);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
 
   const form = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = form.handleSubmit(async (values) => {
     setServerError(null);
+    setResendNotice(null);
+    setNeedsVerification(null);
     try {
       const res = await api.auth.login(values);
-      setSession(res.user, res.csrf_token);
+      if (res.csrf_token) {
+        setSession(res.user, res.csrf_token);
+      }
       const target =
         (location.state as { from?: string } | null)?.from ||
         (res.user.preferences?.onboarding_completed ? "/dashboard" : "/onboarding");
       navigate(target, { replace: true });
     } catch (err) {
+      if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
+        setNeedsVerification(values.email);
+      }
       setServerError(err instanceof ApiError ? err.message : "Unable to sign in.");
     }
   });
+
+  const handleResend = async () => {
+    if (!needsVerification) return;
+    setResending(true);
+    setResendNotice(null);
+    try {
+      const res = await api.auth.resendVerification(needsVerification);
+      setResendNotice(res.message);
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : "Could not resend email.");
+    } finally {
+      setResending(false);
+    }
+  };
 
   return (
     <AuthLayout>
@@ -68,8 +102,29 @@ export function LoginPage() {
 
         <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
           {serverError && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {serverError}
+            <div
+              className={`rounded-md border px-3 py-2 text-xs ${
+                needsVerification
+                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              <p>{serverError}</p>
+              {needsVerification && (
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resending}
+                  className="mt-1.5 font-semibold underline hover:opacity-80 disabled:opacity-50"
+                >
+                  {resending ? "Sending link…" : "Resend verification email"}
+                </button>
+              )}
+            </div>
+          )}
+          {resendNotice && (
+            <div className="rounded-md border border-teal/30 bg-teal-soft px-3 py-2 text-xs text-teal">
+              {resendNotice}
             </div>
           )}
           <div>
@@ -86,9 +141,8 @@ export function LoginPage() {
                 Forgot password?
               </Link>
             </div>
-            <Input
+            <PasswordInput
               id="login-password"
-              type="password"
               autoComplete="current-password"
               {...form.register("password")}
             />
@@ -116,10 +170,16 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [pendingMsg, setPendingMsg] = useState<string | null>(null);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
 
   const form = useForm<z.infer<typeof registerSchema>>({
     resolver: zodResolver(registerSchema),
+    mode: "onChange",
   });
+  const passwordValue = form.watch("password") || "";
 
   const onSubmit = form.handleSubmit(async (values) => {
     setServerError(null);
@@ -130,12 +190,66 @@ export function RegisterPage() {
         password: values.password,
         institution: values.institution || undefined,
       });
+      if (res.verification_required || !res.csrf_token) {
+        setPendingEmail(values.email);
+        setPendingMsg(
+          res.message ||
+            `We sent a verification link to ${values.email}. Confirm it from your inbox to sign in.`
+        );
+        return;
+      }
       setSession(res.user, res.csrf_token);
       navigate("/onboarding", { replace: true });
     } catch (err) {
       setServerError(err instanceof ApiError ? err.message : "Unable to create account.");
     }
   });
+
+  const handleResend = async () => {
+    if (!pendingEmail) return;
+    setResending(true);
+    setResendMsg(null);
+    try {
+      const res = await api.auth.resendVerification(pendingEmail);
+      setResendMsg(res.message);
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : "Could not resend email.");
+    } finally {
+      setResending(false);
+    }
+  };
+
+  if (pendingEmail) {
+    return (
+      <AuthLayout>
+        <Card className="w-full max-w-md p-8 text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-teal-soft text-teal">
+            <MailCheck className="h-5 w-5" />
+          </div>
+          <h1 className="mt-4 font-serif text-2xl font-semibold text-ink">Check your inbox</h1>
+          <p className="mt-2 text-sm leading-relaxed text-ink-muted">{pendingMsg}</p>
+          {resendMsg && (
+            <div className="mt-4 rounded-md border border-teal/30 bg-teal-soft px-3 py-2 text-xs text-teal">
+              {resendMsg}
+            </div>
+          )}
+          {serverError && (
+            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {serverError}
+            </div>
+          )}
+          <div className="mt-6 flex flex-col gap-2">
+            <Button variant="secondary" onClick={handleResend} disabled={resending}>
+              {resending ? "Sending…" : "Resend verification email"}
+            </Button>
+            <Link to="/login">
+              <Button className="w-full">Back to sign in</Button>
+            </Link>
+          </div>
+        </Card>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -171,12 +285,12 @@ export function RegisterPage() {
           </div>
           <div>
             <Label htmlFor="reg-password">Password</Label>
-            <Input
+            <PasswordInput
               id="reg-password"
-              type="password"
               autoComplete="new-password"
               {...form.register("password")}
             />
+            <PasswordStrengthChecklist password={passwordValue} />
             {form.formState.errors.password && (
               <p className="mt-1 text-xs text-red-600">{form.formState.errors.password.message}</p>
             )}
@@ -219,7 +333,7 @@ export function ForgotPasswordPage() {
         <p className="mt-1.5 text-sm text-ink-muted">
           Enter your account email to receive a reset link.
         </p>
-        <form onSubmit={onSubmit} className="mt-6 space-y-4">
+        <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
           {message && (
             <div className="rounded-md border border-teal/30 bg-teal-soft px-3 py-2 text-xs text-teal">
               {message}
@@ -256,7 +370,11 @@ export function ResetPasswordPage() {
   const token = params.get("token") || "";
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const form = useForm<z.infer<typeof resetSchema>>({ resolver: zodResolver(resetSchema) });
+  const form = useForm<z.infer<typeof resetSchema>>({
+    resolver: zodResolver(resetSchema),
+    mode: "onChange",
+  });
+  const newPasswordValue = form.watch("new_password") || "";
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null);
@@ -273,7 +391,7 @@ export function ResetPasswordPage() {
       <Card className="w-full max-w-md p-8">
         <h1 className="font-serif text-2xl font-semibold text-ink">Choose a new password</h1>
         <p className="mt-1.5 text-sm text-ink-muted">
-          Enter a strong password of at least 8 characters. All other sessions will be signed out.
+          Use a strong password. All other active sessions will be signed out.
         </p>
         <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
           {!token && (
@@ -300,12 +418,12 @@ export function ResetPasswordPage() {
           )}
           <div>
             <Label htmlFor="rp-pw">New password</Label>
-            <Input
+            <PasswordInput
               id="rp-pw"
-              type="password"
               autoComplete="new-password"
               {...form.register("new_password")}
             />
+            <PasswordStrengthChecklist password={newPasswordValue} />
             {form.formState.errors.new_password && (
               <p className="mt-1 text-xs text-red-600">
                 {form.formState.errors.new_password.message}
@@ -314,9 +432,8 @@ export function ResetPasswordPage() {
           </div>
           <div>
             <Label htmlFor="rp-pw-confirm">Confirm new password</Label>
-            <Input
+            <PasswordInput
               id="rp-pw-confirm"
-              type="password"
               autoComplete="new-password"
               {...form.register("confirm_password")}
             />
@@ -362,8 +479,13 @@ export function VerifyEmailPage() {
       <Card className="w-full max-w-md p-8 text-center">
         <h1 className="font-serif text-2xl font-semibold text-ink">Verify your email</h1>
         <p className="mt-2 text-sm text-ink-muted">
-          Confirm your address to complete account verification.
+          Confirm your address to activate your GraphMind account.
         </p>
+        {!token && (
+          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            This verification link is missing its token.
+          </div>
+        )}
         {status === "done" && (
           <div className="mt-4 rounded-md border border-teal/30 bg-teal-soft px-3 py-2 text-xs text-teal">
             {msg}
@@ -376,8 +498,8 @@ export function VerifyEmailPage() {
         )}
         <div className="mt-6">
           {status === "done" ? (
-            <Link to="/dashboard">
-              <Button className="w-full">Go to dashboard</Button>
+            <Link to="/login">
+              <Button className="w-full">Sign in to workspace</Button>
             </Link>
           ) : (
             <Button onClick={handleVerify} disabled={!token} className="w-full">

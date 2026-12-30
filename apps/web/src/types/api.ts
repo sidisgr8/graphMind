@@ -20,7 +20,9 @@ export interface User {
 
 export interface AuthResponse {
   user: User;
-  csrf_token: string;
+  csrf_token: string | null;
+  verification_required?: boolean;
+  message?: string | null;
   dev_verification_token?: string | null;
 }
 

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from services.api.core.config import get_settings
 from services.api.core.database import get_db
 from services.api.core.email import EmailMessage, email_sender
+from services.api.core.email_check import verify_email_domain_accepts_mail
 from services.api.core.exceptions import (
     AppError,
     AuthenticationError,
@@ -30,6 +31,7 @@ from services.api.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResendVerificationRequest,
     ResetPasswordRequest,
     SessionResponse,
     TokenRefreshResponse,
@@ -113,6 +115,7 @@ def register(
     rate_limiter.check(f"auth:register:{ip}", settings.rate_limit_auth_per_min)
 
     normalized_email = payload.email.strip().lower()
+    verify_email_domain_accepts_mail(normalized_email)
     existing = db.query(User).filter(User.email == normalized_email).first()
     if existing is not None:
         raise ConflictError("An account with this email already exists.", code="EMAIL_EXISTS")
@@ -139,7 +142,13 @@ def register(
         )
     )
 
-    access_token, refresh_raw, csrf_token = _issue_session(db, user, request)
+    require_verify = settings.is_production and email_sender.is_live_delivery_configured()
+    access_token: str | None = None
+    refresh_raw: str | None = None
+    csrf_token: str | None = None
+    if not require_verify:
+        access_token, refresh_raw, csrf_token = _issue_session(db, user, request)
+
     record_audit_log(
         db,
         action="auth.register",
@@ -152,22 +161,37 @@ def register(
     db.refresh(user)
     user.preferences = prefs
 
-    verify_url = f"{settings.frontend_url}/verify-email?token={verify_raw}"
+    verify_url = f"{settings.frontend_url.rstrip('/')}/verify-email?token={verify_raw}"
     email_sender.send(
         EmailMessage(
             to=user.email,
             subject="Verify your GraphMind email",
             body_text=(
-                f"Verify your email at {verify_url}\n\nThis link expires in 24 hours."
+                f"Welcome to GraphMind!\n\n"
+                f"Please verify your email address to activate your account:\n{verify_url}\n\n"
+                "This link expires in 24 hours."
             ),
             action_url=verify_url,
         )
     )
 
+    if require_verify:
+        return AuthResponse(
+            user=UserResponse.model_validate(user),
+            csrf_token=None,
+            verification_required=True,
+            message=(
+                f"We sent a verification link to {user.email}. "
+                "Confirm it from your inbox before signing in."
+            ),
+        )
+
+    assert access_token and refresh_raw and csrf_token
     _set_auth_cookies(response, access_token, refresh_raw, csrf_token)
     return AuthResponse(
         user=UserResponse.model_validate(user),
         csrf_token=csrf_token,
+        verification_required=False,
         dev_verification_token=verify_raw if settings.app_env in ("development", "test") else None,
     )
 
@@ -206,6 +230,18 @@ def login(
 
     if not user.is_active:
         raise AuthenticationError("Account is disabled.", code="ACCOUNT_DISABLED")
+
+    if (
+        settings.is_production
+        and email_sender.is_live_delivery_configured()
+        and not user.is_email_verified
+    ):
+        raise AppError(
+            "EMAIL_NOT_VERIFIED",
+            "Please verify your email address before signing in. "
+            "Check your inbox or resend the verification link below.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
 
     access_token, refresh_raw, csrf_token = _issue_session(db, user, request)
     record_audit_log(
@@ -329,7 +365,11 @@ def verify_email(
         raise NotFoundError("Account not found.")
 
     now = datetime.now(UTC)
-    record.used_at = now
+    db.query(VerificationToken).filter(
+        VerificationToken.user_id == user.id,
+        VerificationToken.purpose == "email_verify",
+        VerificationToken.used_at.is_(None),
+    ).update({"used_at": now})
     user.is_email_verified = True
     user.email_verified_at = now
     record_audit_log(
@@ -341,6 +381,71 @@ def verify_email(
     )
     db.commit()
     return MessageResponse(message="Email verified successfully.")
+
+
+@router.post("/resend-verification", response_model=MessageResponse)
+def resend_verification(
+    payload: ResendVerificationRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    settings = get_settings()
+    ip = client_ip(request)
+    rate_limiter.check(f"auth:resend-verify:{ip}", settings.rate_limit_auth_per_min)
+
+    normalized_email = payload.email.strip().lower()
+    email_hash = hash_token(normalized_email)[:16]
+    rate_limiter.check(f"auth:resend-email:{email_hash}", 5, window_seconds=900)
+
+    if settings.is_production and not email_sender.is_live_delivery_configured():
+        raise AppError(
+            "EMAIL_NOT_CONFIGURED",
+            "Verification emails are not configured on this server yet.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    user = db.query(User).filter(User.email == normalized_email, User.deleted_at.is_(None)).first()
+    if user is not None and not user.is_email_verified:
+        now = datetime.now(UTC)
+        db.query(VerificationToken).filter(
+            VerificationToken.user_id == user.id,
+            VerificationToken.purpose == "email_verify",
+            VerificationToken.used_at.is_(None),
+        ).update({"used_at": now})
+        verify_raw = generate_opaque_token(32)
+        db.add(
+            VerificationToken(
+                user_id=user.id,
+                token_hash=hash_token(verify_raw),
+                purpose="email_verify",
+                expires_at=now + timedelta(hours=24),
+            )
+        )
+        record_audit_log(
+            db,
+            action="auth.verification_resent",
+            user_id=user.id,
+            resource_type="user",
+            resource_id=user.id,
+            ip_address=ip,
+        )
+        db.commit()
+        verify_url = f"{settings.frontend_url.rstrip('/')}/verify-email?token={verify_raw}"
+        email_sender.send(
+            EmailMessage(
+                to=user.email,
+                subject="Verify your GraphMind email",
+                body_text=(
+                    f"Click the link below to verify your GraphMind email:\n{verify_url}\n\n"
+                    "This link expires in 24 hours."
+                ),
+                action_url=verify_url,
+            )
+        )
+
+    return MessageResponse(
+        message="If an unverified account matches that email, a fresh verification link was sent."
+    )
 
 
 @router.post("/forgot-password", response_model=MessageResponse)

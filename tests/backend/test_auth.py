@@ -32,7 +32,7 @@ def test_duplicate_email_rejected(client: TestClient) -> None:
         "/api/v1/auth/register",
         json={
             "email": "researcher@example.edu",
-            "password": "AnotherPassword123",
+            "password": "AnotherPassword!123",
             "full_name": "Duplicate User",
         },
     )
@@ -208,3 +208,79 @@ def test_forgot_and_reset_password_invalidates_old_tokens(client: TestClient) ->
         json={"email": "reset.sec@example.edu", "password": "NewStrongPassword!99"},
     )
     assert relogin.status_code == 200
+
+
+def test_password_policy_disposable_email_and_mandatory_verification(client: TestClient) -> None:
+    from unittest.mock import patch
+
+    from services.api.core.config import get_settings
+    from services.api.core.email import EmailMessage
+
+    # Weak passwords rejected (missing special char, missing uppercase, common weak)
+    for weak in ("alllowercase1!", "NoSpecialChar123", "NoDigitsHere!!", "Password1!"):
+        r = client.post(
+            "/api/v1/auth/register",
+            json={"email": "policy.check@example.edu", "password": weak, "full_name": "Test User"},
+        )
+        assert r.status_code == 422, f"Expected 422 for weak password: {weak}"
+
+    # Disposable email blocked immediately
+    disp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "fake@mailinator.com",
+            "password": "StrongPassword!42",
+            "full_name": "Fake User",
+        },
+    )
+    assert disp.status_code == 400
+    assert disp.json()["error"]["code"] == "DISPOSABLE_EMAIL_BLOCKED"
+
+    # Simulate production + live SMTP email delivery: register must NOT auto-login
+    settings = get_settings()
+    sent_emails: list[EmailMessage] = []
+
+    with (
+        patch.object(settings, "app_env", "production"),
+        patch(
+            "services.api.routes.auth.email_sender.is_live_delivery_configured", return_value=True
+        ),
+        patch(
+            "services.api.routes.auth.email_sender.send",
+            side_effect=lambda m: (sent_emails.append(m), True)[1],
+        ),
+        patch("services.api.routes.auth.verify_email_domain_accepts_mail"),
+    ):
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "real.user@gmail.com",
+                "password": "RealStrongPassword!42",
+                "full_name": "Real User",
+            },
+        )
+        assert reg.status_code == 201
+        assert reg.json()["verification_required"] is True
+        assert reg.json()["csrf_token"] is None
+        assert len(sent_emails) == 1
+
+        # Login before clicking email link MUST be blocked with 403
+        blocked = client.post(
+            "/api/v1/auth/login",
+            json={"email": "real.user@gmail.com", "password": "RealStrongPassword!42"},
+        )
+        assert blocked.status_code == 403
+        assert blocked.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+
+        # Verify via emailed token
+        verify_token = (sent_emails[0].action_url or "").split("token=")[-1]
+        ver = client.post("/api/v1/auth/verify-email", json={"token": verify_token})
+        assert ver.status_code == 200
+
+        # Login now succeeds!
+        ok_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "real.user@gmail.com", "password": "RealStrongPassword!42"},
+        )
+        assert ok_login.status_code == 200
+        assert ok_login.json()["csrf_token"]

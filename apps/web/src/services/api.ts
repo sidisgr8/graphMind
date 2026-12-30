@@ -168,6 +168,11 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ token }),
       }),
+    resendVerification: (email: string) =>
+      request<{ message: string }>("/auth/resend-verification", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
     listSessions: () => request<SessionItem[]>("/auth/sessions"),
     revokeSession: (sessionId: string) =>
       request<{ message: string }>(`/auth/sessions/${sessionId}`, { method: "DELETE" }),
