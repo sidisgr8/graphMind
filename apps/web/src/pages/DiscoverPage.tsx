@@ -188,7 +188,7 @@ export function DiscoverPage() {
               <SlidersHorizontal className="h-4 w-4" />
               Filters
             </Button>
-            <Button type="submit" disabled={searchMutation.isPending}>
+            <Button type="submit" data-tour="discover-search" disabled={searchMutation.isPending}>
               {searchMutation.isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />

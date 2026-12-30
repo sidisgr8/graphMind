@@ -961,7 +961,7 @@ export function GraphPage() {
             and edit nodes or citations directly.
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+        <div data-tour="graph-actions" className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button size="sm" onClick={openCreateNode}>
             <Plus className="h-3.5 w-3.5" />
             Add node
@@ -1314,6 +1314,7 @@ export function GraphPage() {
                     <div
                       className="inline-flex items-center gap-0.5 rounded-md bg-paper p-0.5"
                       role="group"
+                      data-tour="graph-layout"
                       aria-label="Graph layout"
                     >
                       {LAYOUT_OPTIONS.map(({ mode, label, title, icon: Icon }) => {

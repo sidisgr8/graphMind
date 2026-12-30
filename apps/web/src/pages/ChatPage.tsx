@@ -377,7 +377,7 @@ export function ChatPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="flex gap-2 border-t border-line p-4">
+          <form onSubmit={handleSubmit} data-tour="chat-ask" className="flex gap-2 border-t border-line p-4">
             <Input
               value={question}
               onChange={(e) => setQuestion(e.target.value)}

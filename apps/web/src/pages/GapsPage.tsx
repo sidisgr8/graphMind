@@ -68,7 +68,7 @@ export function GapsPage() {
               </option>
             ))}
           </select>
-          <Button onClick={() => analyzeMutation.mutate()} disabled={analyzeMutation.isPending}>
+          <Button data-tour="gaps-analyze" onClick={() => analyzeMutation.mutate()} disabled={analyzeMutation.isPending}>
             {analyzeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Analyze for gaps
           </Button>

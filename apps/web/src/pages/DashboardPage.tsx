@@ -67,7 +67,7 @@ export function DashboardPage() {
               Discover papers
             </Button>
           </Link>
-          <Link to="/projects?new=1">
+          <Link to="/projects?new=1" data-tour="new-project">
             <Button>
               <Plus className="h-4 w-4" />
               New project

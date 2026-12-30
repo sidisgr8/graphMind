@@ -92,7 +92,7 @@ export function ExperimentsPage() {
               </option>
             ))}
           </select>
-          <Button onClick={() => setShowForm((v) => !v)}>
+          <Button data-tour="planner-new" onClick={() => setShowForm((v) => !v)}>
             {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {showForm ? "Close form" : "New study protocol"}
           </Button>

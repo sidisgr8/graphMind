@@ -178,7 +178,7 @@ export function AgentsPage() {
             </div>
           )}
           <div className="flex justify-end">
-            <Button type="submit" disabled={runMutation.isPending || query.trim().length < 2}>
+            <Button type="submit" data-tour="audit-run" disabled={runMutation.isPending || query.trim().length < 2}>
               {runMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

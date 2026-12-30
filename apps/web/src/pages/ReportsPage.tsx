@@ -71,7 +71,7 @@ export function ReportsPage() {
         </select>
       </div>
 
-      <Card className="flex flex-wrap items-center gap-2 p-4">
+      <Card data-tour="reports-generate" className="flex flex-wrap items-center gap-2 p-4">
         <span className="mr-1 text-xs font-medium text-ink-subtle">Generate:</span>
         <Button
           size="sm"

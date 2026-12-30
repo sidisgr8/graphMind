@@ -97,7 +97,7 @@ export function HypothesesPage() {
               </option>
             ))}
           </select>
-          <Button onClick={() => genMutation.mutate()} disabled={genMutation.isPending}>
+          <Button data-tour="hypotheses-generate" onClick={() => genMutation.mutate()} disabled={genMutation.isPending}>
             {genMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Generate hypotheses
           </Button>

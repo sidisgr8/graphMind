@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { ContextualPageTip, ProductTour, tourStorageKey } from "@/components/ProductTour";
-import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { cn } from "@/utils/helpers";
@@ -97,23 +96,185 @@ export function ProtectedRoute() {
 
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-paper">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-          <Link to="/">
-            <BrandMark />
+    <div className="flex min-h-screen bg-paper">
+      {/* Left editorial panel (Oxford Navy Monograph) */}
+      <aside
+        aria-hidden="false"
+        className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0D1E2E] via-[#153149] to-[#1A4B52] p-10 text-white lg:flex xl:w-[48%] xl:p-14"
+      >
+        <div className="gm-hero-grid pointer-events-none absolute inset-0 opacity-70" aria-hidden="true" />
+        <div
+          className="gm-float-slow pointer-events-none -right-24 -top-24 absolute h-72 w-72 rounded-full bg-teal-bright/15 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="gm-float-alt pointer-events-none -bottom-24 -left-16 absolute h-80 w-80 rounded-full bg-sky-400/10 blur-3xl"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 flex items-center justify-between">
+          <Link to="/" className="transition-opacity hover:opacity-85">
+            <BrandMark inverted />
           </Link>
-          <div className="flex items-center gap-3 text-sm">
-            <Link to="/login" className="text-ink-muted hover:text-ink">
-              Sign in
-            </Link>
-            <Link to="/register">
-              <Button size="sm">Create account</Button>
-            </Link>
+          <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-teal-bright">
+            Research Intelligence
+          </span>
+        </div>
+
+        <div className="relative z-10 my-10 space-y-7">
+          <div className="space-y-3">
+            <h2 className="max-w-md font-serif text-3xl font-semibold leading-[1.16] tracking-tight text-white xl:text-[38px]">
+              From raw literature to defensible insight.
+            </h2>
+            <p className="max-w-md text-sm leading-relaxed text-slate-300">
+              Search live academic indexes, map concepts into an editable knowledge graph, and verify
+              every synthesis against cited source pages.
+            </p>
+          </div>
+
+          {/* Animated miniature Knowledge Graph preview */}
+          <div className="relative max-w-md rounded-xl border border-white/15 bg-white/[0.06] p-4 backdrop-blur-sm">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-teal-bright">
+                Live provenance graph
+              </span>
+              <span className="flex items-center gap-1.5 font-mono text-[10px] text-slate-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Grounded
+              </span>
+            </div>
+            <svg viewBox="0 0 360 156" className="h-36 w-full" aria-hidden="true">
+              {/* Flowing dashed edges */}
+              <path
+                d="M90 38 C140 38, 130 78, 180 78"
+                fill="none"
+                stroke="#5CB3B3"
+                strokeWidth="1.5"
+                className="gm-dash-flow"
+                opacity="0.75"
+              />
+              <path
+                d="M90 118 C140 118, 130 78, 180 78"
+                fill="none"
+                stroke="#9AC0CE"
+                strokeWidth="1.5"
+                className="gm-dash-flow"
+                opacity="0.65"
+              />
+              <path
+                d="M180 78 C225 78, 220 38, 274 38"
+                fill="none"
+                stroke="#F6C177"
+                strokeWidth="1.5"
+                className="gm-dash-flow"
+                opacity="0.8"
+              />
+              <path
+                d="M180 78 C225 78, 220 118, 274 118"
+                fill="none"
+                stroke="#5CB3B3"
+                strokeWidth="1.5"
+                className="gm-dash-flow"
+                opacity="0.7"
+              />
+
+              {/* Pulsing center hub */}
+              <circle cx="180" cy="78" r="22" fill="#5CB3B3" opacity="0.2" className="gm-pulse-ring" />
+              <rect x="132" y="59" width="96" height="38" rx="8" fill="#1C3D5A" stroke="#5CB3B3" strokeWidth="1.5" />
+              <text x="180" y="75" textAnchor="middle" fill="#9AE6E6" fontSize="8" fontFamily="monospace">
+                SYNTHESIS
+              </text>
+              <text x="180" y="88" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="600">
+                Core Finding
+              </text>
+
+              {/* Left source nodes */}
+              <rect x="14" y="20" width="84" height="36" rx="7" fill="rgba(255,255,255,0.09)" stroke="rgba(255,255,255,0.22)" />
+              <text x="56" y="35" textAnchor="middle" fill="#9AC0CE" fontSize="7.5" fontFamily="monospace">
+                PAPER [S1]
+              </text>
+              <text x="56" y="48" textAnchor="middle" fill="#F1F5F9" fontSize="9.5" fontWeight="500">
+                Methodology
+              </text>
+
+              <rect x="14" y="100" width="84" height="36" rx="7" fill="rgba(255,255,255,0.09)" stroke="rgba(255,255,255,0.22)" />
+              <text x="56" y="115" textAnchor="middle" fill="#9AC0CE" fontSize="7.5" fontFamily="monospace">
+                PAPER [S2]
+              </text>
+              <text x="56" y="128" textAnchor="middle" fill="#F1F5F9" fontSize="9.5" fontWeight="500">
+                Limitation
+              </text>
+
+              {/* Right outcome nodes */}
+              <rect x="262" y="20" width="86" height="36" rx="7" fill="rgba(246,193,119,0.14)" stroke="rgba(246,193,119,0.45)" />
+              <text x="305" y="35" textAnchor="middle" fill="#F6C177" fontSize="7.5" fontFamily="monospace">
+                GAP
+              </text>
+              <text x="305" y="48" textAnchor="middle" fill="#FFFFFF" fontSize="9.5" fontWeight="500">
+                Open Question
+              </text>
+
+              <rect x="262" y="100" width="86" height="36" rx="7" fill="rgba(92,179,179,0.14)" stroke="rgba(92,179,179,0.4)" />
+              <text x="305" y="115" textAnchor="middle" fill="#9AE6E6" fontSize="7.5" fontFamily="monospace">
+                HYPOTHESIS
+              </text>
+              <text x="305" y="128" textAnchor="middle" fill="#FFFFFF" fontSize="9.5" fontWeight="500">
+                Study Plan
+              </text>
+            </svg>
           </div>
         </div>
-      </header>
-      <main className="flex flex-1 items-center justify-center px-6 py-12">{children}</main>
+
+        <div className="relative z-10 grid grid-cols-3 gap-4 border-t border-white/15 pt-6 text-xs">
+          <div>
+            <p className="font-mono text-base font-semibold text-white">5 APIs</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+              OpenAlex, Crossref, Europe PMC, S2 &amp; arXiv
+            </p>
+          </div>
+          <div>
+            <p className="font-mono text-base font-semibold text-white">[S#] Cited</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+              Every claim linked to its source page
+            </p>
+          </div>
+          <div>
+            <p className="font-mono text-base font-semibold text-white">Private</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+              Isolated PDFs &amp; encrypted sessions
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Right form column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center justify-between border-b border-line bg-surface px-6 lg:border-b-0 lg:bg-transparent lg:px-10 lg:pt-2">
+          <Link to="/" className="lg:hidden">
+            <BrandMark />
+          </Link>
+          <div className="ml-auto flex items-center gap-4 text-xs font-medium text-ink-muted">
+            <Link to="/" className="transition-colors hover:text-ink">
+              ← Back to home
+            </Link>
+            <Link
+              to="/register"
+              className="rounded-md border border-line bg-surface px-3 py-1.5 text-ink transition-colors hover:border-accent/40 hover:bg-accent-soft/40 lg:hidden"
+            >
+              Sign up
+            </Link>
+          </div>
+        </header>
+
+        <main className="gm-page-enter flex flex-1 items-center justify-center px-6 py-10 sm:px-10">
+          <div className="flex w-full max-w-md flex-col items-center">
+            {children}
+            <p className="mt-6 text-center text-[11px] text-ink-subtle">
+              Academic integrity first · Verify synthesized findings against primary sources.
+            </p>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
