@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Loader2,
   MessageSquarePlus,
@@ -117,9 +117,10 @@ function MessageCard({ msg }: { msg: ChatMessage }) {
 
 export function ChatPage() {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(() => searchParams.get("project") || "");
   const [mode, setMode] = useState<"adaptive" | "hybrid" | "keyword" | "vector" | "graph">(
     "adaptive"
   );

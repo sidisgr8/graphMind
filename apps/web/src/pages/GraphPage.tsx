@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Background,
   BackgroundVariant,
@@ -17,7 +17,9 @@ import {
   GitFork,
   Hand,
   Maximize2,
+  Minimize2,
   MousePointerClick,
+  PanelRight,
   RefreshCw,
   Search,
   Users,
@@ -320,16 +322,19 @@ function layoutGraph(
 export function GraphPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const flowRef = useRef<ReactFlowInstance<GraphEntityFlowNode, Edge> | null>(null);
 
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [includeAuthors, setIncludeAuthors] = useState(false);
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(() => searchParams.get("project") || "");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedNode, setSelectedNode] = useState<GraphNodeDTO | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdgeDTO | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [focusedSubgraph, setFocusedSubgraph] = useState<SubgraphResponse | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
 
   const effectiveNodeTypes = useMemo(() => {
     if (selectedTypes.length > 0) return selectedTypes;
@@ -421,16 +426,39 @@ export function GraphPage() {
     }, 30);
   }, []);
 
-  // Press Escape at any time to clear selection / exit neighborhood focus and see all branches!
+  // Lock body scroll and auto-refit canvas whenever entering/exiting full screen
+  useEffect(() => {
+    if (isFullscreen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      const timer = setTimeout(() => {
+        flowRef.current?.fitView({ padding: 0.12, maxZoom: 1.15, duration: 240 });
+      }, 60);
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = prev;
+      };
+    }
+    const timer = setTimeout(() => {
+      flowRef.current?.fitView({ padding: 0.16, maxZoom: 1, duration: 240 });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isFullscreen]);
+
+  // Press Escape: first clear focus/selection, or exit full screen if already showing all branches!
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        handleShowAll();
+        if (selectedNode || selectedEdge || focusedSubgraph) {
+          handleShowAll();
+        } else if (isFullscreen) {
+          setIsFullscreen(false);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleShowAll]);
+  }, [handleShowAll, isFullscreen, selectedNode, selectedEdge, focusedSubgraph]);
 
   const toggleType = (t: string) => {
     setFocusedSubgraph(null);
@@ -492,6 +520,17 @@ export function GraphPage() {
               Show all
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setShowInspector(false);
+              setIsFullscreen(true);
+            }}
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            Full screen
+          </Button>
           <Button
             size="sm"
             variant="secondary"
@@ -577,8 +616,71 @@ export function GraphPage() {
         </div>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-4">
-        <Card className="relative h-[580px] overflow-hidden border-line bg-[#FAF9F6] lg:col-span-3">
+      <div
+        className={
+          isFullscreen
+            ? "fixed inset-0 z-50 flex flex-col bg-[#FAF9F6]"
+            : "grid gap-4 lg:grid-cols-4"
+        }
+      >
+        {isFullscreen && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2.5 shadow-sm">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="font-serif text-base font-semibold text-ink">Knowledge graph</span>
+              <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
+                {activeData.nodes.length} nodes · {activeData.edges.length} edges
+                {sharedBridgeCount > 0 ? ` · ${sharedBridgeCount} shared` : ""}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant={includeAuthors ? "primary" : "secondary"}
+                onClick={() => {
+                  setSelectedTypes([]);
+                  setFocusedSubgraph(null);
+                  setSelectedNode(null);
+                  setSelectedEdge(null);
+                  setIncludeAuthors((v) => !v);
+                }}
+              >
+                <Users className="h-3.5 w-3.5" />
+                {includeAuthors ? "Showing authors" : "Authors"}
+              </Button>
+              {hasFilterOrFocus && (
+                <Button size="sm" variant="secondary" onClick={handleShowAll}>
+                  <Eye className="h-3.5 w-3.5" />
+                  Show all
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant={showInspector ? "primary" : "secondary"}
+                onClick={() => setShowInspector((v) => !v)}
+              >
+                <PanelRight className="h-3.5 w-3.5" />
+                Inspector
+              </Button>
+              <Button size="sm" variant="secondary" onClick={handleFitView}>
+                <Maximize2 className="h-3.5 w-3.5" />
+                Fit
+              </Button>
+              <Button size="sm" onClick={() => setIsFullscreen(false)}>
+                <Minimize2 className="h-3.5 w-3.5" />
+                Exit full screen
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className={isFullscreen ? "relative flex min-h-0 flex-1" : "contents"}>
+        <Card
+          className={
+            isFullscreen
+              ? "relative h-full min-w-0 flex-1 overflow-hidden rounded-none border-0 bg-[#FAF9F6]"
+              : "relative h-[580px] overflow-hidden border-line bg-[#FAF9F6] lg:col-span-3"
+          }
+        >
           {isLoading ? (
             <div className="flex h-full items-center justify-center text-sm text-ink-muted">
               Loading research graph…
@@ -634,7 +736,11 @@ export function GraphPage() {
               onNodeClick={(_, node) => {
                 const clicked = nodeById.get(node.id) || null;
                 // Toggle off if clicking the already-selected node -> back to full view!
-                setSelectedNode((prev) => (prev?.id === clicked?.id ? null : clicked));
+                setSelectedNode((prev) => {
+                  const next = prev?.id === clicked?.id ? null : clicked;
+                  if (isFullscreen && next) setShowInspector(true);
+                  return next;
+                });
                 setSelectedEdge(null);
                 setHoveredEdgeId(null);
               }}
@@ -652,7 +758,11 @@ export function GraphPage() {
               onEdgeClick={(_, edge) => {
                 const clicked = edgeById.get(edge.id) || null;
                 // Toggle off if clicking the already-selected edge -> back to full view!
-                setSelectedEdge((prev) => (prev?.id === clicked?.id ? null : clicked));
+                setSelectedEdge((prev) => {
+                  const next = prev?.id === clicked?.id ? null : clicked;
+                  if (isFullscreen && next) setShowInspector(true);
+                  return next;
+                });
                 setSelectedNode(null);
                 setHoveredEdgeId(null);
               }}
@@ -698,6 +808,27 @@ export function GraphPage() {
                     <Maximize2 className="h-3 w-3" />
                     Fit
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isFullscreen) setShowInspector(false);
+                      setIsFullscreen((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-ink-muted transition-colors hover:bg-paper hover:text-ink"
+                    title={isFullscreen ? "Exit full screen (Esc)" : "Open full screen"}
+                  >
+                    {isFullscreen ? (
+                      <>
+                        <Minimize2 className="h-3 w-3" />
+                        Exit
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="h-3 w-3" />
+                        Full screen
+                      </>
+                    )}
+                  </button>
                 </div>
               </Panel>
 
@@ -734,22 +865,41 @@ export function GraphPage() {
           )}
         </Card>
 
-        <Card className="flex max-h-[580px] flex-col overflow-hidden p-4 lg:col-span-1">
+        {(!isFullscreen || showInspector) && (
+        <Card
+          className={
+            isFullscreen
+              ? "flex h-full w-[340px] max-w-[90vw] shrink-0 flex-col overflow-hidden rounded-none border-0 border-l border-line bg-white p-4 shadow-xl"
+              : "flex max-h-[580px] flex-col overflow-hidden p-4 lg:col-span-1"
+          }
+        >
           <div className="flex items-center justify-between border-b border-line pb-2.5">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
               Provenance inspector
             </h2>
-            {hasFilterOrFocus && (
-              <button
-                type="button"
-                onClick={handleShowAll}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
-                aria-label="Show all branches"
-              >
-                <X className="h-3 w-3" />
-                Show all
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {hasFilterOrFocus && (
+                <button
+                  type="button"
+                  onClick={handleShowAll}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                  aria-label="Show all branches"
+                >
+                  <X className="h-3 w-3" />
+                  Show all
+                </button>
+              )}
+              {isFullscreen && (
+                <button
+                  type="button"
+                  onClick={() => setShowInspector(false)}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-ink-subtle hover:bg-paper hover:text-ink"
+                  aria-label="Hide inspector"
+                >
+                  Hide
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="mt-3 flex-1 overflow-y-auto pr-1">
@@ -885,6 +1035,8 @@ export function GraphPage() {
             )}
           </div>
         </Card>
+        )}
+        </div>
       </div>
     </div>
   );
