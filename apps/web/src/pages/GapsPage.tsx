@@ -51,12 +51,12 @@ export function GapsPage() {
             and shared concepts across your papers.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             aria-label="Project scope"
-            className="h-9 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink sm:w-[260px]"
+            className="h-9 min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 text-sm text-ink sm:w-[260px] sm:flex-none"
             style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
           >
             <option value="">Entire library</option>
@@ -131,9 +131,11 @@ export function GapsPage() {
               <h2 className="font-serif text-lg font-medium text-ink">{g.title}</h2>
               <p className="text-sm text-ink-muted">{g.statement}</p>
               {g.supporting_evidence.length > 0 && (
-                <ul className="space-y-1 rounded border border-line bg-paper p-3 text-xs text-ink-muted">
+                <ul className="list-disc space-y-1 rounded border border-line bg-paper py-3 pl-7 pr-3 text-xs text-ink-muted">
                   {g.supporting_evidence.map((ev, i) => (
-                    <li key={i}>• {ev}</li>
+                    <li key={i} className="leading-relaxed">
+                      {ev.replace(/^[•·]\s*/, "")}
+                    </li>
                   ))}
                 </ul>
               )}

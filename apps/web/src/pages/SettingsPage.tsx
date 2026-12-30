@@ -8,6 +8,32 @@ import { api, ApiError } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import { formatDate } from "@/utils/helpers";
 
+function formatDeviceLabel(raw?: string | null): string {
+  if (!raw) return "Browser session";
+  const browser = raw.includes("Edg/")
+    ? "Edge"
+    : raw.includes("Chrome/")
+      ? "Chrome"
+      : raw.includes("Firefox/")
+        ? "Firefox"
+        : raw.includes("Safari/")
+          ? "Safari"
+          : "Browser";
+  const os = raw.includes("Windows")
+    ? "Windows"
+    : raw.includes("Mac OS")
+      ? "macOS"
+      : raw.includes("Android")
+        ? "Android"
+        : raw.includes("iPhone") || raw.includes("iPad")
+          ? "iOS"
+          : raw.includes("Linux")
+            ? "Linux"
+            : "";
+  if (raw.length < 40 && !raw.includes("Mozilla/")) return raw;
+  return os ? `${browser} on ${os}` : browser;
+}
+
 export function SettingsPage() {
   const { user, setSession, clearSession } = useAuthStore();
   const navigate = useNavigate();
@@ -118,10 +144,10 @@ export function SettingsPage() {
               onChange={(e) => setRetrievalMode(e.target.value as typeof retrievalMode)}
               className="flex h-9 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none"
             >
-              <option value="adaptive">Adaptive GraphRAG</option>
-              <option value="hybrid">Hybrid (BM25 + Vector)</option>
-              <option value="vector">Vector only</option>
-              <option value="graph">Graph-first</option>
+              <option value="adaptive">Smart synthesis (auto)</option>
+              <option value="hybrid">Hybrid (keyword + meaning)</option>
+              <option value="vector">Conceptual similarity</option>
+              <option value="graph">Multi-hop (connections)</option>
             </select>
           </div>
         </div>
@@ -138,8 +164,8 @@ export function SettingsPage() {
           {(sessions || []).map((s) => (
             <div key={s.id} className="flex items-center justify-between py-3 text-xs">
               <div>
-                <p className="font-medium text-ink">
-                  {s.device_info || "Browser session"}{" "}
+                <p className="font-medium text-ink" title={s.device_info || undefined}>
+                  {formatDeviceLabel(s.device_info)}{" "}
                   {s.is_current && <Badge tone="accent" className="ml-1.5">Current</Badge>}
                 </p>
                 <p className="mt-0.5 text-ink-subtle">

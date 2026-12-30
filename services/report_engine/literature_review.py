@@ -255,10 +255,12 @@ async def build_literature_review_with_llm(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=0.2,
-            max_tokens=2000,
+            max_tokens=3200,
         )
         raw = resp.text.strip()
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+        if not raw.startswith("{") and "{" in raw and "}" in raw:
+            raw = raw[raw.find("{") : raw.rfind("}") + 1]
         parsed = json.loads(raw)
         secs = parsed.get("sections")
         if isinstance(secs, list) and len(secs) >= 4:

@@ -381,17 +381,18 @@ export function LibraryPage() {
                       <Copy className="h-3.5 w-3.5" />
                     )}
                   </button>
-                  {entry.paper.open_access_pdf_url && (
-                    <a
-                      href={entry.paper.open_access_pdf_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:text-ink"
-                      title="Open PDF"
-                    >
-                      <FileDown className="h-3.5 w-3.5" />
-                    </a>
-                  )}
+                  {entry.paper.open_access_pdf_url &&
+                    entry.paper.open_access_pdf_url !== entry.paper.external_url && (
+                      <a
+                        href={entry.paper.open_access_pdf_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:text-ink"
+                        title="Open PDF"
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                      </a>
+                    )}
                   {entry.paper.external_url && (
                     <a
                       href={entry.paper.external_url}

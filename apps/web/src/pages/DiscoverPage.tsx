@@ -16,6 +16,7 @@ import {
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
+import { MarkdownText } from "@/components/MarkdownText";
 import { api, ApiError } from "@/services/api";
 import type {
   DiscoveredPaper,
@@ -424,14 +425,14 @@ export function DiscoverPage() {
 
                         {paper.abstract && (
                           <div>
-                            <p
+                            <div
                               className={`text-xs leading-relaxed text-ink-muted ${
                                 isExpanded ? "" : "line-clamp-3"
                               }`}
                             >
-                              {paper.abstract}
-                            </p>
-                            {paper.abstract.length > 260 && (
+                              <MarkdownText content={paper.abstract} className="space-y-1" />
+                            </div>
+                            {paper.abstract.length > 340 && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -494,18 +495,19 @@ export function DiscoverPage() {
                               </>
                             )}
                           </Button>
-                          {paper.open_access_pdf_url && (
-                            <a
-                              href={paper.open_access_pdf_url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <Button size="sm" variant="secondary">
-                                <FileDown className="h-3.5 w-3.5" />
-                                Open PDF
-                              </Button>
-                            </a>
-                          )}
+                          {paper.open_access_pdf_url &&
+                            paper.open_access_pdf_url !== paper.external_url && (
+                              <a
+                                href={paper.open_access_pdf_url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <Button size="sm" variant="secondary">
+                                  <FileDown className="h-3.5 w-3.5" />
+                                  Open PDF
+                                </Button>
+                              </a>
+                            )}
                           {paper.external_url && (
                             <a href={paper.external_url} target="_blank" rel="noreferrer">
                               <Button size="sm" variant="ghost">

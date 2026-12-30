@@ -12,11 +12,15 @@ export function ExperimentsPage() {
   const [title, setTitle] = useState("");
   const [objective, setObjective] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [filterProjectId, setFilterProjectId] = useState("");
 
   const { data: plans, isLoading } = useQuery({
     queryKey: ["experiments"],
     queryFn: api.experiments.list,
   });
+  const visiblePlans = (plans || []).filter((p) =>
+    filterProjectId ? p.project_id === filterProjectId : true
+  );
   const { data: projectsData } = useQuery({
     queryKey: ["projects", "exp-select"],
     queryFn: () => api.projects.list(),
@@ -54,10 +58,26 @@ export function ExperimentsPage() {
             the server).
           </p>
         </div>
-        <Button onClick={() => setShowForm((v) => !v)}>
-          {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          {showForm ? "Close form" : "New study protocol"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={filterProjectId}
+            onChange={(e) => setFilterProjectId(e.target.value)}
+            aria-label="Filter protocols by project"
+            className="h-9 max-w-[240px] rounded-md border border-line bg-surface px-2.5 text-sm text-ink"
+            style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+          >
+            <option value="">All projects</option>
+            {(projectsData?.items || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => setShowForm((v) => !v)}>
+            {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {showForm ? "Close form" : "New study protocol"}
+          </Button>
+        </div>
       </div>
 
       {showForm && (
@@ -120,7 +140,7 @@ export function ExperimentsPage() {
 
       {isLoading ? (
         <Card className="p-8 text-center text-sm text-ink-muted">Loading study protocols…</Card>
-      ) : (plans || []).length === 0 ? (
+      ) : visiblePlans.length === 0 ? (
         <Card className="flex flex-col items-center justify-center px-6 py-14 text-center">
           <FlaskConical className="h-8 w-8 text-ink-subtle" />
           <p className="mt-3 text-sm font-medium text-ink">No experiment plans yet</p>
@@ -130,7 +150,7 @@ export function ExperimentsPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {(plans || []).map((p) => (
+          {visiblePlans.map((p) => (
             <Card key={p.id} className="space-y-4 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-serif text-xl font-semibold text-ink">{p.title}</h2>

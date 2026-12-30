@@ -43,7 +43,7 @@ export function ProjectDetailPage() {
     enabled: Boolean(projectId),
   });
 
-  const { data: projectPapers } = useQuery({
+  const { data: projectPapers, isLoading: papersLoading } = useQuery({
     queryKey: ["library", "project", projectId],
     queryFn: () => api.library.list({ project_id: projectId }),
     enabled: Boolean(projectId),
@@ -358,7 +358,9 @@ export function ProjectDetailPage() {
           </div>
         )}
 
-        {projectPapers && projectPapers.items.length > 0 ? (
+        {papersLoading ? (
+          <Card className="p-8 text-center text-sm text-ink-muted">Loading attached papers…</Card>
+        ) : projectPapers && projectPapers.items.length > 0 ? (
           <div className="space-y-2.5">
             {projectPapers.items.map((entry) => (
               <Card key={entry.id} className="p-4">

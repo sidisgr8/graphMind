@@ -295,30 +295,32 @@ export function ChatPage() {
         </Card>
 
         <Card className="flex min-h-[560px] flex-col lg:col-span-3">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/60 px-4 py-2.5 text-xs">
-            <span className="text-ink-subtle">Scope:</span>
-            {activeSession ? (
-              <Badge tone="accent">
-                {activeSession.project_id
-                  ? projectsData?.items.find((p) => p.id === activeSession.project_id)?.title ||
-                    "Project"
-                  : "Entire library"}
-              </Badge>
-            ) : (
-              <select
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                aria-label="Chat scope"
-                className="h-7 rounded border border-line bg-surface px-2 text-xs text-ink"
-              >
-                <option value="">Entire research library</option>
-                {(projectsData?.items || []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    Project: {p.title}
-                  </option>
-                ))}
-              </select>
-            )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-paper/60 px-4 py-2.5 text-xs">
+            <div className="inline-flex min-w-0 items-center gap-1.5">
+              <span className="shrink-0 text-ink-subtle">Scope:</span>
+              {activeSession ? (
+                <Badge tone="accent" className="max-w-[260px] truncate">
+                  {activeSession.project_id
+                    ? projectsData?.items.find((p) => p.id === activeSession.project_id)?.title ||
+                      "Project"
+                    : "Entire library"}
+                </Badge>
+              ) : (
+                <select
+                  value={projectId}
+                  onChange={(e) => setProjectId(e.target.value)}
+                  aria-label="Chat scope"
+                  className="h-7 max-w-[240px] rounded border border-line bg-surface px-2 text-xs text-ink"
+                >
+                  <option value="">Entire research library</option>
+                  {(projectsData?.items || []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
             <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span className="text-ink-subtle">Mode:</span>
               <select

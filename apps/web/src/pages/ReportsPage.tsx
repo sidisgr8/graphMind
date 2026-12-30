@@ -153,27 +153,32 @@ export function ReportsPage() {
                   <span>Created {formatDate(r.created_at)}</span>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(["pdf", "markdown", "csv", "json"] as const).map((fmt) => {
-                  const ext = fmt === "markdown" ? "md" : fmt;
-                  const slug = r.report_type.replaceAll("_", "-");
-                  return (
-                    <Button
-                      key={fmt}
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        triggerDownload(
-                          `/api/v1/reports/${r.id}/export?format=${fmt}`,
-                          `graphmind-${slug}.${ext}`
-                        )
-                      }
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      {fmt.toUpperCase()}
-                    </Button>
-                  );
-                })}
+              <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto">
+                <div className="inline-flex flex-nowrap overflow-hidden rounded-md border border-line bg-surface">
+                  {(["pdf", "markdown", "csv", "json"] as const).map((fmt, idx) => {
+                    const ext = fmt === "markdown" ? "md" : fmt;
+                    const slug = r.report_type.replaceAll("_", "-");
+                    const label = fmt === "markdown" ? "MD" : fmt.toUpperCase();
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() =>
+                          triggerDownload(
+                            `/api/v1/reports/${r.id}/export?format=${fmt}`,
+                            `graphmind-${slug}.${ext}`
+                          )
+                        }
+                        className={`inline-flex h-8 items-center gap-1 px-2.5 text-[11px] font-semibold text-ink-muted transition-colors hover:bg-paper hover:text-ink ${
+                          idx > 0 ? "border-l border-line" : ""
+                        }`}
+                      >
+                        <Download className="h-3 w-3" />
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <Button
                   size="sm"
                   variant="ghost"

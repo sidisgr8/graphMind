@@ -165,7 +165,7 @@ export function AgentsPage() {
           </div>
         </Card>
 
-        <Card className="p-5 lg:col-span-2">
+        <Card className="min-w-0 p-5 lg:col-span-2">
           {!trace ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Network className="h-8 w-8 text-ink-subtle" />
@@ -243,7 +243,7 @@ export function AgentsPage() {
                           <p className="mt-2 text-xs text-red-700">{step.error_message}</p>
                         )}
                         {isOpen && step.output && (
-                          <pre className="mt-3 max-h-72 overflow-auto rounded border border-line bg-surface p-3 font-mono text-[11px] text-ink">
+                          <pre className="mt-3 max-h-72 max-w-full overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-surface p-3 font-mono text-[11px] text-ink">
                             {JSON.stringify(step.output, null, 2)}
                           </pre>
                         )}

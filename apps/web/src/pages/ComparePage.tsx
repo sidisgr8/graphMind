@@ -220,7 +220,9 @@ export function ComparePage() {
             <table className="w-full min-w-[640px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-line bg-paper">
-                  <th className="w-44 px-4 py-3 font-semibold text-ink-subtle">Dimension</th>
+                  <th className="sticky left-0 z-10 w-44 bg-paper px-4 py-3 font-semibold text-ink-subtle shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                    Dimension
+                  </th>
                   {activeComparison.matrix.papers.map((p) => (
                     <th key={p.id} className="px-4 py-3 font-semibold text-ink">
                       <Link to={`/papers/${p.id}`} className="hover:text-accent hover:underline">
@@ -239,7 +241,9 @@ export function ComparePage() {
               <tbody className="divide-y divide-line">
                 {activeComparison.matrix.rows.map((row) => (
                   <tr key={row.dimension} className="align-top">
-                    <td className="bg-paper/40 px-4 py-3 font-medium text-ink">{row.label}</td>
+                    <td className="sticky left-0 z-10 bg-white px-4 py-3 font-medium text-ink shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                      {row.label}
+                    </td>
                     {row.cells.map((cell) => (
                       <td
                         key={cell.paper_id}
