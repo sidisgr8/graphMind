@@ -949,7 +949,7 @@ export function GraphPage() {
   return (
     <div className="space-y-4">
       <header className="flex flex-col justify-between gap-3 border-b border-line pb-4 sm:flex-row sm:items-end">
-        <div>
+        <div className="min-w-0 max-w-2xl">
           <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-teal">
             Interactive Workspace
           </p>
@@ -961,7 +961,7 @@ export function GraphPage() {
             and edit nodes or citations directly.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button size="sm" onClick={openCreateNode}>
             <Plus className="h-3.5 w-3.5" />
             Add node
