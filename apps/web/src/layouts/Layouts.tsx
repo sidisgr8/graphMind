@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
+  CheckCircle2,
   Compass,
   FileText,
   FlaskConical,
@@ -9,6 +11,7 @@ import {
   GitFork,
   LayoutDashboard,
   Lightbulb,
+  Loader2,
   LogOut,
   Menu,
   MessageSquareText,
@@ -283,12 +286,14 @@ function SidebarContent({
   onNavigate,
   onClose,
   onLogout,
+  signingOut,
   user,
   pathname,
 }: {
   onNavigate?: () => void;
   onClose: () => void;
   onLogout: () => void;
+  signingOut: boolean;
   user: ReturnType<typeof useAuthStore.getState>["user"];
   pathname: string;
 }) {
@@ -377,11 +382,16 @@ function SidebarContent({
           <button
             type="button"
             onClick={onLogout}
-            className="ml-2 shrink-0 rounded p-1.5 text-ink-subtle transition-colors hover:bg-paper hover:text-ink"
-            aria-label="Sign out"
-            title="Sign out"
+            disabled={signingOut}
+            className="ml-2 shrink-0 rounded p-1.5 text-ink-subtle transition-colors hover:bg-paper hover:text-ink disabled:cursor-wait disabled:opacity-60"
+            aria-label={signingOut ? "Signing out" : "Sign out"}
+            title={signingOut ? "Signing out…" : "Sign out"}
           >
-            <LogOut className="h-4 w-4" />
+            {signingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            ) : (
+              <LogOut className="h-4 w-4" />
+            )}
           </button>
         </div>
       </div>
@@ -391,6 +401,7 @@ function SidebarContent({
 
 export function WorkspaceLayout() {
   const { user, clearSession } = useAuthStore();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
   // Desktop uses a smooth push sidebar (no haze, right side adjusts & stays fully clickable).
@@ -398,6 +409,9 @@ export function WorkspaceLayout() {
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   // Auto-open the quick tour once for first-time users (never repeats once skipped or completed)
   useEffect(() => {
@@ -423,6 +437,25 @@ export function WorkspaceLayout() {
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
 
+  // Close account dropdown on outside click or Escape
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!accountMenuRef.current?.contains(e.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAccountOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [accountOpen]);
+
   const toggleMenu = () => {
     if (window.matchMedia("(min-width: 1024px)").matches) {
       setDesktopOpen((v) => !v);
@@ -432,9 +465,16 @@ export function WorkspaceLayout() {
   };
 
   const handleLogout = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setAccountOpen(false);
+    setMobileOpen(false);
     try {
       await api.auth.logout();
+    } catch {
+      // Clear local session even if the network request fails
     } finally {
+      queryClient.clear();
       clearSession();
       navigate("/");
     }
@@ -458,6 +498,7 @@ export function WorkspaceLayout() {
           pathname={location.pathname}
           onClose={() => setDesktopOpen(false)}
           onLogout={handleLogout}
+          signingOut={signingOut}
         />
       </aside>
 
@@ -486,6 +527,7 @@ export function WorkspaceLayout() {
             onNavigate={() => setMobileOpen(false)}
             onClose={() => setMobileOpen(false)}
             onLogout={handleLogout}
+            signingOut={signingOut}
           />
         </aside>
       </div>
@@ -530,14 +572,94 @@ export function WorkspaceLayout() {
               <Sparkles className="h-3.5 w-3.5 text-teal" />
               <span>Guide</span>
             </button>
-            <Link
-              to="/settings"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-surface transition-transform hover:scale-105"
-              title={user?.full_name || "Settings"}
-              aria-label="Account settings"
-            >
-              {userInitials(user?.full_name)}
-            </Link>
+            <div ref={accountMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={accountOpen}
+                aria-label="Open account menu"
+                title={user?.full_name || "Account"}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-surface transition-all hover:scale-105 hover:bg-accent-hover",
+                  accountOpen && "ring-2 ring-teal/50 ring-offset-2 ring-offset-surface"
+                )}
+              >
+                {userInitials(user?.full_name)}
+              </button>
+
+              {accountOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account menu"
+                  className="gm-tour-pop absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-elevated"
+                >
+                  <div className="border-b border-line px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-surface">
+                        {userInitials(user?.full_name)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {user?.full_name}
+                        </p>
+                        <p className="truncate text-xs text-ink-subtle">{user?.email}</p>
+                      </div>
+                    </div>
+                    {user?.is_email_verified && (
+                      <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 text-[10px] font-semibold text-teal">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Email verified
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        navigate("/settings");
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-paper"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-ink-muted" />
+                      Profile &amp; settings
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setTourOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-paper"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-teal" />
+                      Interactive guide
+                    </button>
+                  </div>
+
+                  <div className="border-t border-line p-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={signingOut}
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {signingOut ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <LogOut className="h-3.5 w-3.5" />
+                      )}
+                      {signingOut ? "Signing out…" : "Sign out"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -550,6 +672,22 @@ export function WorkspaceLayout() {
       </div>
 
       <ProductTour open={tourOpen} onClose={() => setTourOpen(false)} userId={user?.id} />
+
+      {signingOut && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-paper/75 backdrop-blur-[2px]"
+        >
+          <div className="gm-tour-pop flex items-center gap-3 rounded-xl border border-line bg-surface px-5 py-3.5 shadow-elevated">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            <div>
+              <p className="text-sm font-semibold text-ink">Signing out…</p>
+              <p className="text-[11px] text-ink-subtle">Clearing your session securely</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
