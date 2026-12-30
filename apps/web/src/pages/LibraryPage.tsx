@@ -321,7 +321,7 @@ export function LibraryPage() {
             return (
               <article
                 key={entry.id}
-                className="rounded-lg border border-line bg-surface p-5 transition-colors hover:border-accent/35"
+                className="gm-card-hover rounded-lg border border-line bg-surface p-5 hover:border-accent/35"
               >
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                   <div className="min-w-0 flex-1">

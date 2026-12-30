@@ -114,7 +114,7 @@ export function DashboardPage() {
             {data.recent_projects.map((project) => (
               <article
                 key={project.id}
-                className="flex flex-col justify-between rounded-lg border border-line bg-surface p-5 transition-colors hover:border-accent/40"
+                className="gm-card-hover flex flex-col justify-between rounded-lg border border-line bg-surface p-5 hover:border-accent/40"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -203,13 +203,13 @@ export function DashboardPage() {
             <Link
               key={item.to}
               to={item.to}
-              className="group rounded-md border border-line bg-paper p-3.5 transition-colors hover:border-accent/40 hover:bg-surface"
+              className="gm-card-hover group rounded-md border border-line bg-paper p-3.5 hover:border-accent/40 hover:bg-surface"
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-teal">
                   {item.step}
                 </span>
-                <span className="text-xs text-ink-subtle transition-colors group-hover:text-accent">
+                <span className="text-xs text-ink-subtle transition-transform duration-150 group-hover:translate-x-1 group-hover:text-accent">
                   →
                 </span>
               </div>
