@@ -126,3 +126,85 @@ def test_account_soft_delete_revokes_access(client: TestClient) -> None:
 
     me = client.get("/api/v1/users/me")
     assert me.status_code == 401
+
+
+def test_security_headers_validation_redaction_and_csv_sanitization(client: TestClient) -> None:
+    from services.api.core.email import _clean_header, _redact_tokens
+    from services.report_engine.exporters import export_csv
+
+    # Hardened security headers present on API responses
+    res = client.get("/api/v1/health")
+    assert res.status_code == 200
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    assert res.headers["X-Frame-Options"] == "DENY"
+    assert "default-src 'self'" in res.headers["Content-Security-Policy"]
+    assert res.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
+    assert res.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+
+    # Validation error bodies must NOT echo raw submitted password/token inputs
+    bad = client.post(
+        "/api/v1/auth/register",
+        json={"email": "not-an-email", "password": "SuperSecretPassword!99", "full_name": "A"},
+    )
+    assert bad.status_code == 422
+    assert "SuperSecretPassword!99" not in bad.text
+
+    # Email token redaction & CRLF header injection protection
+    assert "secret123" not in _redact_tokens("https://app.test/reset-password?token=secret123")
+    assert "[REDACTED]" in _redact_tokens("https://app.test/reset-password?token=secret123")
+    assert "\r" not in _clean_header("Subject\r\nBcc: evil@attacker.com")
+    assert "\n" not in _clean_header("Subject\nBcc: evil@attacker.com")
+
+    # CSV formula injection neutralization
+    csv_bytes = export_csv(
+        {"items": [{"title": "=CMD|' /C calc'!A0", "note": "+1+1"}]}
+    )
+    csv_text = csv_bytes.decode("utf-8")
+    assert "'=CMD" in csv_text
+    assert "'+1+1" in csv_text
+
+
+def test_forgot_and_reset_password_invalidates_old_tokens(client: TestClient) -> None:
+    from unittest.mock import patch
+
+    from services.api.core.email import EmailMessage
+
+    register_user(client, email="reset.sec@example.edu", full_name="Reset Sec")
+    sent_messages: list[EmailMessage] = []
+
+    def capture_send(msg: EmailMessage) -> bool:
+        sent_messages.append(msg)
+        return True
+
+    with patch("services.api.routes.auth.email_sender.send", side_effect=capture_send):
+        r1 = client.post("/api/v1/auth/forgot-password", json={"email": "reset.sec@example.edu"})
+        assert r1.status_code == 200
+        r2 = client.post("/api/v1/auth/forgot-password", json={"email": "reset.sec@example.edu"})
+        assert r2.status_code == 200
+
+    assert len(sent_messages) == 2
+    old_token = (sent_messages[0].action_url or "").split("token=")[-1]
+    new_token = (sent_messages[1].action_url or "").split("token=")[-1]
+    assert old_token and new_token and old_token != new_token
+
+    # Earlier reset token must be rejected once a newer reset link is requested
+    old_res = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": old_token, "new_password": "NewStrongPassword!99"},
+    )
+    assert old_res.status_code == 400
+
+    # Latest token works and revokes existing session
+    new_res = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": new_token, "new_password": "NewStrongPassword!99"},
+    )
+    assert new_res.status_code == 200
+    assert client.get("/api/v1/users/me").status_code == 401
+
+    # Re-login with new password succeeds
+    relogin = client.post(
+        "/api/v1/auth/login",
+        json={"email": "reset.sec@example.edu", "password": "NewStrongPassword!99"},
+    )
+    assert relogin.status_code == 200

@@ -413,7 +413,7 @@ const WORKFLOW_STAGES = [
     body: "Interrogate selected papers or an entire project via Adaptive GraphRAG, draft literature reviews, and build side-by-side comparison matrices.",
     tools: ["Adaptive GraphRAG", "Clickable [S#] citations", "Draft reviews", "Comparison matrix"],
     routes: "Research Chat · Reviews · Compare",
-    previewLabel: "Every [S#] citation links straight to the verified source paper and page excerpt — never fabricated references.",
+    previewLabel: "Every [S#] citation links straight to the verified source paper and page excerpt, never fabricated references.",
   },
   {
     stage: "04",
@@ -423,7 +423,7 @@ const WORKFLOW_STAGES = [
     body: "Move from under-explored intersections to editable hypotheses, structured study protocols, a readable Deep Audit brief, and clean exports.",
     tools: ["Research Gaps", "Hypotheses", "Study Planner", "Deep Audit", "PDF · MD · CSV · JSON"],
     routes: "Discovery Pipeline · Reports",
-    previewLabel: "Publication-grade PDF exports use clean typography, section rules, callouts, and page numbers — ready to share.",
+    previewLabel: "Publication-grade PDF exports use clean typography, section rules, callouts, and page numbers, ready to share.",
   },
 ];
 
@@ -436,7 +436,7 @@ const RIGOR_ITEMS = [
   {
     icon: Sparkles,
     title: "Untrusted-Document Handling",
-    body: "Retrieved abstracts and PDF text are treated strictly as untrusted data — preventing prompt-injection instructions inside papers from altering synthesis behavior.",
+    body: "Retrieved abstracts and PDF text are treated strictly as untrusted data, preventing prompt-injection instructions inside papers from altering synthesis behavior.",
   },
   {
     icon: BookOpen,
@@ -446,7 +446,7 @@ const RIGOR_ITEMS = [
   {
     icon: FileText,
     title: "Honest Draft-Synthesis Labeling",
-    body: "Automated literature reviews are explicitly marked as Draft synthesis — never misrepresented as a formal PRISMA systematic review.",
+    body: "Automated literature reviews are explicitly marked as Draft synthesis and never misrepresented as a formal PRISMA systematic review.",
   },
 ];
 
@@ -699,7 +699,7 @@ export function LandingPage() {
             <Reveal delay={170} direction="up">
               <p className="mx-auto mt-5 max-w-[660px] text-base leading-relaxed text-graph-node/90 sm:text-[17px]">
                 GraphMind unifies parallel scholarly discovery and your private uploaded PDFs with an
-                inspectable, editable knowledge graph and citation-grounded GraphRAG — built for
+                inspectable, editable knowledge graph and citation-grounded GraphRAG, built for
                 students, PhD scholars, academics, and R&amp;D teams.
               </p>
             </Reveal>
@@ -1168,7 +1168,7 @@ export function LandingPage() {
                 </h2>
                 <p className="mt-4 text-sm leading-relaxed text-ink-muted">
                   Every claim generated in GraphMind is anchored to retrieved source passages and
-                  labeled honestly for what it is — an assistive draft synthesis rather than a
+                  labeled honestly for what it is: an assistive draft synthesis rather than a
                   substitute for human peer review.
                 </p>
               </Reveal>

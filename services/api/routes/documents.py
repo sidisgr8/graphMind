@@ -129,8 +129,10 @@ async def upload_pdfs(
     uploaded_count = 0
     duplicate_count = 0
 
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
     for upload in files:
-        raw = await upload.read()
+        # Read at most max_bytes + 1 so oversized uploads cannot exhaust container RAM
+        raw = await upload.read(max_bytes + 1)
         try:
             validated = validate_pdf_upload(
                 filename=upload.filename or "document.pdf",

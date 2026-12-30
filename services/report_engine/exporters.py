@@ -103,6 +103,14 @@ def export_json(title: str, structured: dict[str, object]) -> bytes:
     return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
 
 
+def _csv_safe(value: object) -> str:
+    """Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on untrusted strings."""
+    text = str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def export_csv(structured: dict[str, object]) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -111,14 +119,14 @@ def export_csv(structured: dict[str, object]) -> bytes:
     rows = structured.get("rows")
     papers = structured.get("papers")
     if isinstance(rows, list) and isinstance(papers, list):
-        paper_titles = [str(p.get("title", "Paper")) for p in papers if isinstance(p, dict)]
+        paper_titles = [_csv_safe(p.get("title", "Paper")) for p in papers if isinstance(p, dict)]
         writer.writerow(["Dimension"] + paper_titles)
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            label = str(row.get("label", row.get("dimension", "")))
+            label = _csv_safe(row.get("label", row.get("dimension", "")))
             cells = row.get("cells") or []
-            values = [str(c.get("value", "")) for c in cells if isinstance(c, dict)]
+            values = [_csv_safe(c.get("value", "")) for c in cells if isinstance(c, dict)]
             writer.writerow([label] + values)
         return buf.getvalue().encode("utf-8")
 
@@ -137,13 +145,13 @@ def export_csv(structured: dict[str, object]) -> bytes:
                 for k in col_order:
                     v = rec.get(k, "")
                     if isinstance(v, list):
-                        row_vals.append(" | ".join(str(x) for x in v))
+                        row_vals.append(_csv_safe(" | ".join(str(x) for x in v)))
                     elif isinstance(v, dict):
-                        row_vals.append(json.dumps(v, ensure_ascii=False))
+                        row_vals.append(_csv_safe(json.dumps(v, ensure_ascii=False)))
                     elif k == "created_at" and isinstance(v, str) and len(v) >= 10:
-                        row_vals.append(v[:10])
+                        row_vals.append(_csv_safe(v[:10]))
                     else:
-                        row_vals.append(str(v))
+                        row_vals.append(_csv_safe(v))
                 writer.writerow(row_vals)
             return buf.getvalue().encode("utf-8")
 
@@ -153,11 +161,11 @@ def export_csv(structured: dict[str, object]) -> bytes:
         if key in _SKIP_CSV_KEYS:
             continue
         if isinstance(val, list):
-            serialized = " | ".join(str(x) for x in val)
+            serialized = _csv_safe(" | ".join(str(x) for x in val))
         elif isinstance(val, dict):
-            serialized = json.dumps(val, ensure_ascii=False)
+            serialized = _csv_safe(json.dumps(val, ensure_ascii=False))
         else:
-            serialized = str(val)
+            serialized = _csv_safe(val)
         writer.writerow([_CSV_LABELS.get(key, key.replace("_", " ").title()), serialized])
 
     return buf.getvalue().encode("utf-8")

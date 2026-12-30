@@ -23,7 +23,7 @@ import { api, ApiError } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
 import type { ChunkSearchHit, ReadingStatus, StoredPaper } from "@/types/api";
 import { formatAPA, formatBibTeX, formatIEEE } from "@/utils/citations";
-import { formatDate } from "@/utils/helpers";
+import { formatDate, safeHttpUrl } from "@/utils/helpers";
 
 export function LibraryPage() {
   const queryClient = useQueryClient();
@@ -449,23 +449,23 @@ export function LibraryPage() {
                         </>
                       )}
                     </button>
-                    {entry.paper.open_access_pdf_url &&
+                    {safeHttpUrl(entry.paper.open_access_pdf_url) &&
                       entry.paper.open_access_pdf_url !== entry.paper.external_url && (
                         <a
-                          href={entry.paper.open_access_pdf_url}
+                          href={safeHttpUrl(entry.paper.open_access_pdf_url)!}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex h-7 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface"
                         >
                           <FileDown className="h-3.5 w-3.5 text-teal" />
                           <span>Open PDF</span>
                         </a>
                       )}
-                    {entry.paper.external_url && (
+                    {safeHttpUrl(entry.paper.external_url) && (
                       <a
-                        href={entry.paper.external_url}
+                        href={safeHttpUrl(entry.paper.external_url)!}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex h-7 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface"
                       >
                         <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />

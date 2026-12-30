@@ -58,9 +58,15 @@ class Settings(BaseSettings):
     microsoft_client_secret: str = ""
     oauth_redirect_base_url: str = "http://localhost:8000/api/v1/auth/oauth"
 
-    # Email
-    email_backend: Literal["console", "smtp", "acs"] = "console"
+    # Email ("console" | "smtp" | "resend" | "acs")
+    email_backend: Literal["console", "smtp", "resend", "acs"] = "console"
     email_from: str = "noreply@graphmind.local"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = True
+    resend_api_key: str = ""
 
     # Observability
     log_level: str = "INFO"

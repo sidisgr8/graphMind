@@ -152,13 +152,15 @@ def register(
     db.refresh(user)
     user.preferences = prefs
 
+    verify_url = f"{settings.frontend_url}/verify-email?token={verify_raw}"
     email_sender.send(
         EmailMessage(
             to=user.email,
             subject="Verify your GraphMind email",
             body_text=(
-                f"Verify your email at {settings.frontend_url}/verify-email?token={verify_raw}"
+                f"Verify your email at {verify_url}\n\nThis link expires in 24 hours."
             ),
+            action_url=verify_url,
         )
     )
 
@@ -227,6 +229,7 @@ def refresh_tokens(
     db: Session = Depends(get_db),
 ) -> TokenRefreshResponse:
     settings = get_settings()
+    rate_limiter.check(f"auth:refresh:{client_ip(request)}", settings.rate_limit_auth_per_min * 2)
     refresh_raw = request.cookies.get(settings.refresh_cookie_name)
     if not refresh_raw:
         raise AuthenticationError("Refresh token missing.", code="REFRESH_MISSING")
@@ -295,7 +298,13 @@ def logout(
 
 
 @router.post("/verify-email", response_model=MessageResponse)
-def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)) -> MessageResponse:
+def verify_email(
+    payload: VerifyEmailRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    settings = get_settings()
+    rate_limiter.check(f"auth:verify:{client_ip(request)}", settings.rate_limit_auth_per_min)
     digest = hash_token(payload.token)
     record = (
         db.query(VerificationToken)
@@ -341,18 +350,38 @@ def forgot_password(
     db: Session = Depends(get_db),
 ) -> MessageResponse:
     settings = get_settings()
-    rate_limiter.check(f"auth:forgot:{client_ip(request)}", settings.rate_limit_auth_per_min)
+    ip = client_ip(request)
+    rate_limiter.check(f"auth:forgot:{ip}", settings.rate_limit_auth_per_min)
 
     normalized_email = payload.email.strip().lower()
+    email_hash = hash_token(normalized_email)[:16]
+    rate_limiter.check(f"auth:forgot-email:{email_hash}", 5, window_seconds=900)
+
+    if settings.is_production and not email_sender.is_live_delivery_configured():
+        raise AppError(
+            "EMAIL_NOT_CONFIGURED",
+            "Password reset emails are not configured on this server yet. "
+            "Configure RESEND_API_KEY or SMTP settings on the server.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
     user = db.query(User).filter(User.email == normalized_email, User.deleted_at.is_(None)).first()
     if user is not None:
+        now = datetime.now(UTC)
+        # Invalidate any earlier unused reset tokens for this user
+        db.query(VerificationToken).filter(
+            VerificationToken.user_id == user.id,
+            VerificationToken.purpose == "password_reset",
+            VerificationToken.used_at.is_(None),
+        ).update({"used_at": now})
+
         reset_raw = generate_opaque_token(32)
         db.add(
             VerificationToken(
                 user_id=user.id,
                 token_hash=hash_token(reset_raw),
                 purpose="password_reset",
-                expires_at=datetime.now(UTC) + timedelta(hours=1),
+                expires_at=now + timedelta(hours=1),
             )
         )
         record_audit_log(
@@ -361,16 +390,20 @@ def forgot_password(
             user_id=user.id,
             resource_type="user",
             resource_id=user.id,
-            ip_address=client_ip(request),
+            ip_address=ip,
         )
         db.commit()
+        reset_url = f"{settings.frontend_url.rstrip('/')}/reset-password?token={reset_raw}"
         email_sender.send(
             EmailMessage(
                 to=user.email,
                 subject="Reset your GraphMind password",
                 body_text=(
-                    f"Reset password at {settings.frontend_url}/reset-password?token={reset_raw}"
+                    f"We received a request to reset your GraphMind password.\n\n"
+                    f"Reset password at: {reset_url}\n\n"
+                    "This link expires in 1 hour and can only be used once."
                 ),
+                action_url=reset_url,
             )
         )
 
@@ -386,6 +419,8 @@ def reset_password(
     request: Request,
     db: Session = Depends(get_db),
 ) -> MessageResponse:
+    settings = get_settings()
+    rate_limiter.check(f"auth:reset:{client_ip(request)}", settings.rate_limit_auth_per_min)
     digest = hash_token(payload.token)
     record = (
         db.query(VerificationToken)
@@ -411,7 +446,12 @@ def reset_password(
 
     now = datetime.now(UTC)
     user.password_hash = hash_password(payload.new_password)
-    record.used_at = now
+    # Invalidate ALL unused reset tokens for this account
+    db.query(VerificationToken).filter(
+        VerificationToken.user_id == user.id,
+        VerificationToken.purpose == "password_reset",
+        VerificationToken.used_at.is_(None),
+    ).update({"used_at": now})
     # Revoke all active sessions after password reset
     db.query(UserSession).filter(
         UserSession.user_id == user.id, UserSession.revoked_at.is_(None)

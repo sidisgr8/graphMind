@@ -26,9 +26,15 @@ const forgotSchema = z.object({
   email: z.string().email("Enter a valid email address."),
 });
 
-const resetSchema = z.object({
-  new_password: z.string().min(8, "Password must be at least 8 characters."),
-});
+const resetSchema = z
+  .object({
+    new_password: z.string().min(8, "Password must be at least 8 characters.").max(128),
+    confirm_password: z.string().min(1, "Please confirm your new password."),
+  })
+  .refine((data) => data.new_password === data.confirm_password, {
+    message: "Passwords do not match.",
+    path: ["confirm_password"],
+  });
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -226,10 +232,13 @@ export function ForgotPasswordPage() {
           )}
           <div>
             <Label htmlFor="fp-email">Email</Label>
-            <Input id="fp-email" type="email" {...form.register("email")} />
+            <Input id="fp-email" type="email" autoComplete="email" {...form.register("email")} />
+            {form.formState.errors.email && (
+              <p className="mt-1 text-xs text-red-600">{form.formState.errors.email.message}</p>
+            )}
           </div>
           <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
-            Send reset link
+            {form.formState.isSubmitting ? "Sending…" : "Send reset link"}
           </Button>
         </form>
         <p className="mt-6 text-center text-xs text-ink-muted">
@@ -263,7 +272,19 @@ export function ResetPasswordPage() {
     <AuthLayout>
       <Card className="w-full max-w-md p-8">
         <h1 className="font-serif text-2xl font-semibold text-ink">Choose a new password</h1>
-        <form onSubmit={onSubmit} className="mt-6 space-y-4">
+        <p className="mt-1.5 text-sm text-ink-muted">
+          Enter a strong password of at least 8 characters. All other sessions will be signed out.
+        </p>
+        <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+          {!token && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              This reset link is missing its security token.{" "}
+              <Link to="/forgot-password" className="font-semibold underline">
+                Request a new link
+              </Link>
+              .
+            </div>
+          )}
           {message && (
             <div className="rounded-md border border-teal/30 bg-teal-soft px-3 py-2 text-xs text-teal">
               {message}{" "}
@@ -279,12 +300,41 @@ export function ResetPasswordPage() {
           )}
           <div>
             <Label htmlFor="rp-pw">New password</Label>
-            <Input id="rp-pw" type="password" {...form.register("new_password")} />
+            <Input
+              id="rp-pw"
+              type="password"
+              autoComplete="new-password"
+              {...form.register("new_password")}
+            />
+            {form.formState.errors.new_password && (
+              <p className="mt-1 text-xs text-red-600">
+                {form.formState.errors.new_password.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <Label htmlFor="rp-pw-confirm">Confirm new password</Label>
+            <Input
+              id="rp-pw-confirm"
+              type="password"
+              autoComplete="new-password"
+              {...form.register("confirm_password")}
+            />
+            {form.formState.errors.confirm_password && (
+              <p className="mt-1 text-xs text-red-600">
+                {form.formState.errors.confirm_password.message}
+              </p>
+            )}
           </div>
           <Button type="submit" className="w-full" disabled={!token || form.formState.isSubmitting}>
-            Update password
+            {form.formState.isSubmitting ? "Updating…" : "Update password"}
           </Button>
         </form>
+        <p className="mt-6 text-center text-xs text-ink-muted">
+          <Link to="/login" className="text-accent hover:underline">
+            Back to sign in
+          </Link>
+        </p>
       </Card>
     </AuthLayout>
   );

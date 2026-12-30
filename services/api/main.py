@@ -47,6 +47,16 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     # In dev/test, ensure tables exist automatically; production uses Alembic migrations.
     if settings.app_env in ("development", "test"):
         Base.metadata.create_all(bind=engine)
+    elif settings.is_production:
+        for key_name, val in (
+            ("JWT_SECRET_KEY", settings.jwt_secret_key),
+            ("CSRF_SECRET_KEY", settings.csrf_secret_key),
+        ):
+            if len(val) < 32 or val.startswith("dev-only-"):
+                logger.error("insecure_production_secret", key=key_name)
+                raise RuntimeError(
+                    f"{key_name} must be a strong random secret (>= 32 chars) in production."
+                )
     yield
     logger.info("graphmind_stopping")
 
@@ -64,9 +74,10 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(RequestContextMiddleware)
+    safe_origins = [o for o in settings.cors_origin_list if o != "*"]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
+        allow_origins=safe_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Request-ID"],
@@ -90,13 +101,17 @@ def create_app() -> FastAPI:
     async def handle_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        # Strip raw submitted 'input' values so passwords or tokens never echo in 422 bodies
+        sanitized_errors = [
+            {k: v for k, v in err.items() if k != "input"} for err in exc.errors()
+        ]
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "Invalid request payload.",
-                    "details": {"fields": exc.errors()},
+                    "details": {"fields": sanitized_errors},
                     "request_id": getattr(request.state, "request_id", None),
                 }
             },
