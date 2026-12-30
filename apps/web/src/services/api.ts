@@ -407,6 +407,8 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ status }),
       }),
+    remove: (id: string) =>
+      request<{ message: string }>(`/research-gaps/${id}`, { method: "DELETE" }),
   },
   hypotheses: {
     list: () => request<HypothesisItem[]>("/hypotheses"),
@@ -420,6 +422,8 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify(body),
       }),
+    remove: (id: string) =>
+      request<{ message: string }>(`/hypotheses/${id}`, { method: "DELETE" }),
   },
   experiments: {
     list: () => request<ExperimentPlanItem[]>("/experiments"),
@@ -443,6 +447,8 @@ export const api = {
       title?: string;
     }) =>
       request<ReportItem>("/reports", { method: "POST", body: JSON.stringify(body) }),
+    remove: (id: string) =>
+      request<{ message: string }>(`/reports/${id}`, { method: "DELETE" }),
   },
   agents: {
     listInvestigations: () => request<AgentInvestigationSummary[]>("/agents/investigations"),

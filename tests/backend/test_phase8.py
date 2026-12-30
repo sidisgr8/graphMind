@@ -102,7 +102,7 @@ def test_reviews_gaps_hypotheses_experiments_and_exports(
 
         csv_res = client.get(f"/api/v1/reports/{rep_id}/export?format=csv")
         assert csv_res.status_code == 200
-        assert b"key,title,content_md" in csv_res.content
+        assert b"Section Key,Title,Content" in csv_res.content
 
         json_res = client.get(f"/api/v1/reports/{rep_id}/export?format=json")
         assert json_res.status_code == 200

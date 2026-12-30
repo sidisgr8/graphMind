@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FlaskConical, Lightbulb, Loader2 } from "lucide-react";
+import { FlaskConical, Lightbulb, Loader2, Trash2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
@@ -24,6 +24,11 @@ export function HypothesesPage() {
 
   const genMutation = useMutation({
     mutationFn: () => api.hypotheses.generate({ project_id: projectId || undefined }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["hypotheses"] }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.hypotheses.remove(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hypotheses"] }),
   });
 
@@ -85,15 +90,26 @@ export function HypothesesPage() {
             <Card key={h.id} className="p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge tone="amber">{h.status}</Badge>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => convertMutation.mutate(h)}
-                  disabled={convertMutation.isPending}
-                >
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  Convert to experiment plan
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => convertMutation.mutate(h)}
+                    disabled={convertMutation.isPending}
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    Convert to experiment plan
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => deleteMutation.mutate(h.id)}
+                    className="rounded border border-line p-1.5 text-ink-subtle hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    aria-label="Delete hypothesis"
+                    title="Delete hypothesis"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <p className="font-serif text-lg font-medium text-ink">{h.statement}</p>
               <p className="text-xs text-ink-muted">{h.motivation}</p>

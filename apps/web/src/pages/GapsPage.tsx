@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Compass, Lightbulb, Loader2, SearchCode } from "lucide-react";
+import { Compass, Lightbulb, Loader2, SearchCode, Trash2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
@@ -32,6 +32,11 @@ export function GapsPage() {
       id: string;
       status: "open" | "investigating" | "dismissed" | "converted";
     }) => api.gaps.updateStatus(id, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["gaps"] }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.gaps.remove(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["gaps"] }),
   });
 
@@ -96,21 +101,32 @@ export function GapsPage() {
                     {g.confidence} confidence
                   </Badge>
                 </div>
-                <select
-                  value={g.status}
-                  onChange={(e) =>
-                    statusMutation.mutate({
-                      id: g.id,
-                      status: e.target.value as typeof g.status,
-                    })
-                  }
-                  className="h-7 rounded border border-line bg-paper px-2 text-xs text-ink"
-                >
-                  <option value="open">Open</option>
-                  <option value="investigating">Investigating</option>
-                  <option value="converted">Converted</option>
-                  <option value="dismissed">Dismissed</option>
-                </select>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={g.status}
+                    onChange={(e) =>
+                      statusMutation.mutate({
+                        id: g.id,
+                        status: e.target.value as typeof g.status,
+                      })
+                    }
+                    className="h-7 rounded border border-line bg-paper px-2 text-xs text-ink"
+                  >
+                    <option value="open">Open</option>
+                    <option value="investigating">Investigating</option>
+                    <option value="converted">Converted</option>
+                    <option value="dismissed">Dismissed</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => deleteMutation.mutate(g.id)}
+                    className="rounded border border-line p-1 text-ink-subtle hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    aria-label="Delete gap"
+                    title="Delete gap"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <h2 className="font-serif text-lg font-medium text-ink">{g.title}</h2>
               <p className="text-sm text-ink-muted">{g.statement}</p>

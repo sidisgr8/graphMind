@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileText, Loader2 } from "lucide-react";
+import { Download, FileText, Loader2, Trash2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/services/api";
@@ -22,6 +22,14 @@ export function ReportsPage() {
 
   const createReport = useMutation({
     mutationFn: (body: Parameters<typeof api.reports.create>[0]) => api.reports.create(body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reports"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const deleteReport = useMutation({
+    mutationFn: (id: string) => api.reports.remove(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reports"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -51,7 +59,8 @@ export function ReportsPage() {
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
           aria-label="Filter report scope by project"
-          className="h-9 max-w-[260px] rounded-md border border-line bg-surface px-2.5 text-sm text-ink"
+          className="h-9 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink sm:w-[280px]"
+          style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
         >
           <option value="">All projects</option>
           {(projectsData?.items || []).map((p) => (
@@ -165,6 +174,15 @@ export function ReportsPage() {
                     </Button>
                   );
                 })}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => deleteReport.mutate(r.id)}
+                  aria-label="Delete report"
+                  title="Delete report"
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-ink-subtle hover:text-red-700" />
+                </Button>
               </div>
             </Card>
           ))}
