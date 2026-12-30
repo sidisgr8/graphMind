@@ -127,6 +127,7 @@ def assess_evidence_status(
 def synthesize_extractive_answer(
     question: str,
     hits: list[ChunkSearchHit],
+    header: str | None = None,
 ) -> tuple[str, list[CitationRecord], Literal["sufficient", "partial", "insufficient"]]:
     """Honest, zero-hallucination extractive answer when no LLM provider is configured."""
     status = assess_evidence_status(hits)
@@ -140,10 +141,11 @@ def synthesize_extractive_answer(
         )
 
     _, citations = build_prompt_with_untrusted_delimiters(question, hits[:5])
-    lines = [
+    default_header = (
         "Grounded excerpts retrieved from your indexed papers "
         "(extractive mode — configure an LLM provider in `.env` for synthesized prose):"
-    ]
+    )
+    lines = [header if header is not None else default_header]
     for cit in citations:
         excerpt = cit.snippet.rstrip(".")
         if len(excerpt) >= 400:

@@ -372,14 +372,27 @@ async def send_message(
                 provider=llm.provider_name,
                 error=str(exc)[:300],
             )
+            transient = status_hint.strip() in {
+                "HTTP 429",
+                "HTTP 500",
+                "HTTP 502",
+                "HTTP 503",
+                "HTTP 504",
+            }
+            fallback_header = (
+                f"*The AI model was temporarily busy ({status_hint.strip()}) after retrying. "
+                "Showing verified source excerpts below — try sending your question again "
+                "in a moment.*"
+                if transient
+                else (
+                    f"*Note: LLM call failed ({err_tag}{status_hint}); showing verified source "
+                    "excerpts below.*"
+                )
+            )
             answer_md, citations, evidence_status = synthesize_extractive_answer(
-                payload.question, hits
+                payload.question, hits, header=fallback_header
             )
             generation_mode = f"extractive_fallback ({err_tag}{status_hint})"[:80]
-            answer_md = (
-                f"*Note: LLM call failed ({err_tag}{status_hint}); showing verified source "
-                f"excerpts instead.*\n\n{answer_md}"
-            )
     else:
         answer_md, citations, evidence_status = synthesize_extractive_answer(payload.question, hits)
 

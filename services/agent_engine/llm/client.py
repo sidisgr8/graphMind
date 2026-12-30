@@ -1,9 +1,42 @@
 """Thin HTTP-based LLM client protocol supporting Azure OpenAI and OpenAI-compatible APIs."""
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpx
+
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+_RETRY_BACKOFF_SECONDS = (0.8, 1.8)
+
+
+async def _post_json_with_retry(
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, object],
+    timeout_seconds: float,
+) -> dict[str, object]:
+    """POST JSON with bounded exponential backoff for transient 429/5xx/network blips."""
+    last_exc: Exception | None = None
+    max_attempts = len(_RETRY_BACKOFF_SECONDS) + 1
+    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+        for attempt in range(max_attempts):
+            try:
+                res = await client.post(url, headers=headers, json=payload)
+                if res.status_code in _RETRYABLE_STATUS_CODES and attempt < max_attempts - 1:
+                    await asyncio.sleep(_RETRY_BACKOFF_SECONDS[attempt])
+                    continue
+                res.raise_for_status()
+                return res.json()  # type: ignore[no-any-return]
+            except (httpx.TimeoutException, httpx.ConnectError) as exc:
+                last_exc = exc
+                if attempt < max_attempts - 1:
+                    await asyncio.sleep(_RETRY_BACKOFF_SECONDS[attempt])
+                    continue
+                raise
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("LLM request failed after retries")
 
 
 @dataclass
@@ -65,20 +98,20 @@ class OpenAICompatibleClient:
                 {"role": "user", "content": user_prompt},
             ],
         }
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            res = await client.post(
-                f"{self.base_url}/chat/completions", headers=headers, json=payload
-            )
-            res.raise_for_status()
-            data = res.json()
-        text = data["choices"][0]["message"]["content"]
+        data = await _post_json_with_retry(
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            payload=payload,
+            timeout_seconds=self.timeout_seconds,
+        )
+        text = data["choices"][0]["message"]["content"]  # type: ignore[index]
         usage = data.get("usage") or {}
         return LLMResponse(
-            text=text,
+            text=str(text),
             model=self.model,
             provider=self.provider_name,
-            prompt_tokens=int(usage.get("prompt_tokens", 0)),
-            completion_tokens=int(usage.get("completion_tokens", 0)),
+            prompt_tokens=int(usage.get("prompt_tokens", 0)),  # type: ignore[union-attr]
+            completion_tokens=int(usage.get("completion_tokens", 0)),  # type: ignore[union-attr]
         )
 
 
@@ -121,18 +154,20 @@ class AzureOpenAIClient:
                 {"role": "user", "content": user_prompt},
             ],
         }
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            res = await client.post(url, headers=headers, json=payload)
-            res.raise_for_status()
-            data = res.json()
-        text = data["choices"][0]["message"]["content"]
+        data = await _post_json_with_retry(
+            url,
+            headers=headers,
+            payload=payload,
+            timeout_seconds=self.timeout_seconds,
+        )
+        text = data["choices"][0]["message"]["content"]  # type: ignore[index]
         usage = data.get("usage") or {}
         return LLMResponse(
-            text=text,
+            text=str(text),
             model=self.deployment,
             provider=self.provider_name,
-            prompt_tokens=int(usage.get("prompt_tokens", 0)),
-            completion_tokens=int(usage.get("completion_tokens", 0)),
+            prompt_tokens=int(usage.get("prompt_tokens", 0)),  # type: ignore[union-attr]
+            completion_tokens=int(usage.get("completion_tokens", 0)),  # type: ignore[union-attr]
         )
 
 
