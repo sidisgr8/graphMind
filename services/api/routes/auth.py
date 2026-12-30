@@ -1,8 +1,11 @@
 """Authentication routes: register, login, logout, refresh, verify, reset, sessions, OAuth."""
 
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session, joinedload
 
 from services.api.core.config import get_settings
@@ -17,6 +20,7 @@ from services.api.core.exceptions import (
 )
 from services.api.core.rate_limit import rate_limiter
 from services.api.core.security import (
+    constant_time_equals,
     create_access_token,
     generate_csrf_token,
     generate_opaque_token,
@@ -25,7 +29,13 @@ from services.api.core.security import (
     verify_password,
 )
 from services.api.deps import AuthContext, client_ip, get_auth_context, record_audit_log
-from services.api.models.user import User, UserPreferences, UserSession, VerificationToken
+from services.api.models.user import (
+    OAuthAccount,
+    User,
+    UserPreferences,
+    UserSession,
+    VerificationToken,
+)
 from services.api.schemas.auth import (
     AuthResponse,
     ForgotPasswordRequest,
@@ -628,20 +638,229 @@ def revoke_session(
     return MessageResponse(message="Session revoked.")
 
 
-@router.get("/oauth/{provider}/start")
-def oauth_start(provider: str) -> dict[str, object]:
+_OAUTH_STATE_COOKIE = "gm_oauth_state"
+
+
+def _google_configured() -> bool:
     settings = get_settings()
-    if provider not in {"google", "microsoft"}:
+    return bool(settings.google_client_id.strip() and settings.google_client_secret.strip())
+
+
+def _google_redirect_uri() -> str:
+    settings = get_settings()
+    return f"{settings.oauth_redirect_base_url.rstrip('/')}/google/callback"
+
+
+@router.get("/oauth/providers")
+def oauth_providers() -> dict[str, bool]:
+    settings = get_settings()
+    return {
+        "google": _google_configured(),
+        "microsoft": bool(
+            settings.microsoft_client_id.strip() and settings.microsoft_client_secret.strip()
+        ),
+    }
+
+
+@router.get("/oauth/{provider}/start")
+def oauth_start(provider: str, request: Request) -> Response:
+    settings = get_settings()
+    rate_limiter.check(f"auth:oauth:{client_ip(request)}", settings.rate_limit_auth_per_min)
+    frontend = settings.frontend_url.rstrip("/")
+
+    if provider == "google":
+        if not _google_configured():
+            return RedirectResponse(f"{frontend}/login?error=oauth_not_configured", status_code=302)
+        state = generate_opaque_token(24)
+        params = urlencode(
+            {
+                "client_id": settings.google_client_id.strip(),
+                "redirect_uri": _google_redirect_uri(),
+                "response_type": "code",
+                "scope": "openid email profile",
+                "state": state,
+                "prompt": "select_account",
+                "access_type": "online",
+            }
+        )
+        redirect = RedirectResponse(
+            f"https://accounts.google.com/o/oauth2/v2/auth?{params}", status_code=302
+        )
+        redirect.set_cookie(
+            key=_OAUTH_STATE_COOKIE,
+            value=state,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            max_age=600,
+            path="/api/v1/auth/oauth",
+        )
+        return redirect
+
+    if provider != "microsoft":
         raise AppError("UNSUPPORTED_PROVIDER", f"OAuth provider '{provider}' is not supported.")
-    configured = bool(
-        (provider == "google" and settings.google_client_id)
-        or (provider == "microsoft" and settings.microsoft_client_id)
-    )
-    if not configured:
+    if not (settings.microsoft_client_id.strip() and settings.microsoft_client_secret.strip()):
         raise AppError(
             "OAUTH_NOT_CONFIGURED",
-            f"{provider.title()} OAuth is not configured in this environment. "
+            "Microsoft OAuth is not configured in this environment. "
             "Set client credentials in .env.",
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
         )
-    return {"provider": provider, "status": "configured"}
+    return RedirectResponse(f"{frontend}/login?error=oauth_not_configured", status_code=302)
+
+
+@router.get("/oauth/google/callback")
+def google_oauth_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: Session = Depends(get_db),
+) -> Response:
+    settings = get_settings()
+    ip = client_ip(request)
+    rate_limiter.check(f"auth:oauth-cb:{ip}", settings.rate_limit_auth_per_min)
+    frontend = settings.frontend_url.rstrip("/")
+
+    def _fail(reason: str) -> Response:
+        resp = RedirectResponse(f"{frontend}/login?error={reason}", status_code=302)
+        resp.delete_cookie(_OAUTH_STATE_COOKIE, path="/api/v1/auth/oauth")
+        return resp
+
+    if error or not code or not state:
+        return _fail("google_cancelled")
+
+    expected_state = request.cookies.get(_OAUTH_STATE_COOKIE) or ""
+    if not expected_state or not constant_time_equals(expected_state, state):
+        return _fail("oauth_state_invalid")
+
+    if not _google_configured():
+        return _fail("oauth_not_configured")
+
+    try:
+        token_resp = httpx.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": settings.google_client_id.strip(),
+                "client_secret": settings.google_client_secret.strip(),
+                "redirect_uri": _google_redirect_uri(),
+                "grant_type": "authorization_code",
+            },
+            timeout=12.0,
+        )
+        if token_resp.status_code != 200:
+            return _fail("google_token_failed")
+        google_access_token = token_resp.json().get("access_token")
+        if not isinstance(google_access_token, str) or not google_access_token:
+            return _fail("google_token_failed")
+
+        info_resp = httpx.get(
+            "https://openidconnect.googleapis.com/v1/userinfo",
+            headers={"Authorization": f"Bearer {google_access_token}"},
+            timeout=12.0,
+        )
+        if info_resp.status_code != 200:
+            return _fail("google_profile_failed")
+        profile = info_resp.json()
+    except Exception:
+        return _fail("google_failed")
+
+    sub = profile.get("sub")
+    raw_email = profile.get("email")
+    email_verified = bool(profile.get("email_verified"))
+    if not isinstance(sub, str) or not isinstance(raw_email, str) or not email_verified:
+        return _fail("google_unverified_email")
+
+    normalized_email = raw_email.strip().lower()
+    full_name = str(profile.get("name") or normalized_email.split("@")[0]).strip()[:160]
+    picture = profile.get("picture")
+    avatar_url = (
+        picture[:500]
+        if isinstance(picture, str)
+        and (picture.startswith("https://") or picture.startswith("http://"))
+        else None
+    )
+
+    now = datetime.now(UTC)
+    oauth_link = (
+        db.query(OAuthAccount)
+        .filter(OAuthAccount.provider == "google", OAuthAccount.provider_user_id == sub)
+        .first()
+    )
+    user: User | None = None
+    action = "auth.google_login"
+
+    if oauth_link is not None:
+        user = (
+            db.query(User)
+            .options(joinedload(User.preferences))
+            .filter(User.id == oauth_link.user_id, User.deleted_at.is_(None))
+            .first()
+        )
+    if user is None:
+        user = (
+            db.query(User)
+            .options(joinedload(User.preferences))
+            .filter(User.email == normalized_email, User.deleted_at.is_(None))
+            .first()
+        )
+        if user is not None:
+            if not user.is_email_verified:
+                user.is_email_verified = True
+                user.email_verified_at = now
+            if avatar_url and not user.avatar_url:
+                user.avatar_url = avatar_url
+            if oauth_link is None:
+                db.add(
+                    OAuthAccount(
+                        user_id=user.id,
+                        provider="google",
+                        provider_user_id=sub,
+                        email=normalized_email,
+                    )
+                )
+        else:
+            action = "auth.google_register"
+            user = User(
+                email=normalized_email,
+                password_hash=None,
+                full_name=full_name,
+                avatar_url=avatar_url,
+                is_email_verified=True,
+                email_verified_at=now,
+            )
+            db.add(user)
+            db.flush()
+            prefs = UserPreferences(user_id=user.id)
+            db.add(prefs)
+            user.preferences = prefs
+            db.add(
+                OAuthAccount(
+                    user_id=user.id,
+                    provider="google",
+                    provider_user_id=sub,
+                    email=normalized_email,
+                )
+            )
+
+    if not user.is_active:
+        return _fail("account_disabled")
+
+    access_token, refresh_raw, csrf_token = _issue_session(db, user, request)
+    record_audit_log(
+        db,
+        action=action,
+        user_id=user.id,
+        resource_type="user",
+        resource_id=user.id,
+        ip_address=ip,
+    )
+    db.commit()
+
+    onboarding_done = bool(user.preferences and user.preferences.onboarding_completed)
+    dest = f"{frontend}/dashboard" if onboarding_done else f"{frontend}/onboarding"
+    redirect = RedirectResponse(dest, status_code=302)
+    redirect.delete_cookie(_OAUTH_STATE_COOKIE, path="/api/v1/auth/oauth")
+    _set_auth_cookies(redirect, access_token, refresh_raw, csrf_token)
+    return redirect

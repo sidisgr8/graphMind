@@ -284,3 +284,67 @@ def test_password_policy_disposable_email_and_mandatory_verification(client: Tes
         )
         assert ok_login.status_code == 200
         assert ok_login.json()["csrf_token"]
+
+
+def test_google_oauth_start_state_check_and_callback_signin(client: TestClient) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from services.api.core.config import get_settings
+
+    settings = get_settings()
+    with (
+        patch.object(settings, "google_client_id", "test-google-client-id"),
+        patch.object(settings, "google_client_secret", "test-google-client-secret"),
+        patch.object(settings, "frontend_url", "https://graphmind.test"),
+    ):
+        prov = client.get("/api/v1/auth/oauth/providers")
+        assert prov.status_code == 200
+        assert prov.json()["google"] is True
+
+        start = client.get("/api/v1/auth/oauth/google/start", follow_redirects=False)
+        assert start.status_code == 302
+        loc = start.headers["location"]
+        assert "accounts.google.com/o/oauth2/v2/auth" in loc
+        state = loc.split("state=")[1].split("&")[0]
+        assert state
+
+        # Invalid CSRF state must be rejected and clear the state cookie immediately
+        bad_cb = client.get(
+            "/api/v1/auth/oauth/google/callback?code=fake&state=wrong-state",
+            follow_redirects=False,
+        )
+        assert bad_cb.status_code == 302
+        assert "error=oauth_state_invalid" in bad_cb.headers["location"]
+
+        # Start a fresh OAuth attempt for the valid callback flow
+        start2 = client.get("/api/v1/auth/oauth/google/start", follow_redirects=False)
+        assert start2.status_code == 302
+        state = start2.headers["location"].split("state=")[1].split("&")[0]
+
+        # Valid callback exchanges code + verified profile and issues session cookies
+        token_resp = MagicMock(status_code=200)
+        token_resp.json.return_value = {"access_token": "g-tok"}
+        info_resp = MagicMock(status_code=200)
+        info_resp.json.return_value = {
+            "sub": "google-sub-12345",
+            "email": "scholar.oauth@gmail.com",
+            "email_verified": True,
+            "name": "Ada Google",
+            "picture": "https://lh3.googleusercontent.com/avatar.png",
+        }
+
+        with (
+            patch("services.api.routes.auth.httpx.post", return_value=token_resp),
+            patch("services.api.routes.auth.httpx.get", return_value=info_resp),
+        ):
+            good_cb = client.get(
+                f"/api/v1/auth/oauth/google/callback?code=good-code&state={state}",
+                follow_redirects=False,
+            )
+            assert good_cb.status_code == 302
+            assert good_cb.headers["location"].endswith("/onboarding")
+
+        me = client.get("/api/v1/users/me")
+        assert me.status_code == 200
+        assert me.json()["email"] == "scholar.oauth@gmail.com"
+        assert me.json()["is_email_verified"] is True

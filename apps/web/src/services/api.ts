@@ -173,6 +173,8 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ email }),
       }),
+    oauthProviders: () =>
+      request<{ google: boolean; microsoft: boolean }>("/auth/oauth/providers"),
     listSessions: () => request<SessionItem[]>("/auth/sessions"),
     revokeSession: (sessionId: string) =>
       request<{ message: string }>(`/auth/sessions/${sessionId}`, { method: "DELETE" }),

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -10,6 +10,80 @@ import { Card } from "@/components/ui/Card";
 import { Input, Label, PasswordInput, PasswordStrengthChecklist } from "@/components/ui/Field";
 import { api, ApiError } from "@/services/api";
 import { useAuthStore } from "@/store/authStore";
+
+const OAUTH_ERRORS: Record<string, string> = {
+  oauth_not_configured: "Google sign-in is not configured on this server yet.",
+  oauth_state_invalid: "Google sign-in expired or failed verification. Please try again.",
+  google_cancelled: "Google sign-in was cancelled.",
+  google_unverified_email: "Your Google account email must be verified to sign in.",
+  google_token_failed: "Could not complete Google authentication. Please try again.",
+  google_profile_failed: "Could not retrieve your Google profile. Please try again.",
+  google_failed: "Google sign-in encountered an error. Please try again.",
+  account_disabled: "This account is disabled.",
+};
+
+function GoogleIcon() {
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.56-5.17 3.56-8.87Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29A7.2 7.2 0 0 1 4.89 12c0-.79.14-1.57.38-2.29V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96Z"
+      />
+    </svg>
+  );
+}
+
+function useGoogleOAuthEnabled() {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.auth
+      .oauthProviders()
+      .then((res) => {
+        if (active) setEnabled(Boolean(res.google));
+      })
+      .catch(() => {
+        if (active) setEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return enabled;
+}
+
+function GoogleAuthDivider({ label = "Continue with Google" }: { label?: string }) {
+  return (
+    <div className="mt-5 space-y-4">
+      <div className="relative flex items-center">
+        <div className="flex-1 border-t border-line" />
+        <span className="px-3 font-mono text-[10.5px] uppercase tracking-wider text-ink-subtle">
+          or
+        </span>
+        <div className="flex-1 border-t border-line" />
+      </div>
+      <a
+        href="/api/v1/auth/oauth/google/start"
+        className="flex h-9 w-full items-center justify-center gap-2.5 rounded-md border border-line bg-surface px-4 text-sm font-medium text-ink transition-all duration-150 hover:border-accent/40 hover:bg-paper active:scale-[0.98]"
+      >
+        <GoogleIcon />
+        <span>{label}</span>
+      </a>
+    </div>
+  );
+}
 
 const strongPasswordSchema = z
   .string()
@@ -49,8 +123,13 @@ const resetSchema = z
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [params] = useSearchParams();
+  const oauthError = params.get("error");
+  const googleEnabled = useGoogleOAuthEnabled();
   const setSession = useAuthStore((s) => s.setSession);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(
+    oauthError ? OAUTH_ERRORS[oauthError] || "Sign-in failed. Please try again." : null
+  );
   const [needsVerification, setNeedsVerification] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
@@ -155,6 +234,8 @@ export function LoginPage() {
           </Button>
         </form>
 
+        {googleEnabled && <GoogleAuthDivider label="Continue with Google" />}
+
         <p className="mt-6 text-center text-xs text-ink-muted">
           New to GraphMind?{" "}
           <Link to="/register" className="font-medium text-accent hover:underline">
@@ -168,6 +249,7 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const googleEnabled = useGoogleOAuthEnabled();
   const setSession = useAuthStore((s) => s.setSession);
   const [serverError, setServerError] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
@@ -299,6 +381,8 @@ export function RegisterPage() {
             {form.formState.isSubmitting ? "Creating account…" : "Create account"}
           </Button>
         </form>
+
+        {googleEnabled && <GoogleAuthDivider label="Sign up with Google" />}
 
         <p className="mt-6 text-center text-xs text-ink-muted">
           Already have an account?{" "}

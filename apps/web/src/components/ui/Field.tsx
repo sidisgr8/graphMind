@@ -55,13 +55,17 @@ export const PASSWORD_RULES = [
   { id: "digit", label: "Number (0–9)", test: (v: string) => /[0-9]/.test(v) },
   {
     id: "special",
-    label: "Special character (e.g. !@#$%)",
+    label: "Special character (!@#$%)",
     test: (v: string) => /[^A-Za-z0-9\s]/.test(v),
   },
 ];
 
 export function PasswordStrengthChecklist({ password }: { password: string }) {
   const passed = PASSWORD_RULES.filter((rule) => rule.test(password)).length;
+  // Only show requirements while the user is typing and hasn't met them all yet
+  if (!password || passed === PASSWORD_RULES.length) {
+    return null;
+  }
   const labels = ["", "Weak", "Fair", "Good", "Almost there", "Strong"];
   const barColors = [
     "bg-line",
