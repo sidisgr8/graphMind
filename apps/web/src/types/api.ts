@@ -75,7 +75,12 @@ export interface ApiErrorPayload {
   };
 }
 
-export type ProviderName = "openalex" | "semantic_scholar" | "arxiv";
+export type ProviderName =
+  | "openalex"
+  | "crossref"
+  | "europe_pmc"
+  | "semantic_scholar"
+  | "arxiv";
 export type SortOption = "relevance" | "recency" | "citations";
 export type ReadingStatus = "unread" | "reading" | "reviewed";
 

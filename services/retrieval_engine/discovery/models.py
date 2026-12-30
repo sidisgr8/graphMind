@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-ProviderName = Literal["openalex", "semantic_scholar", "arxiv"]
+ProviderName = Literal["openalex", "crossref", "europe_pmc", "semantic_scholar", "arxiv"]
 SortOption = Literal["relevance", "recency", "citations"]
 
 
@@ -25,10 +25,10 @@ class SearchFilters(BaseModel):
     open_access_only: bool = False
     sort_by: SortOption = "relevance"
     providers: list[ProviderName] = Field(
-        default_factory=lambda: ["openalex", "semantic_scholar", "arxiv"]
+        default_factory=lambda: ["openalex", "crossref", "europe_pmc", "arxiv", "semantic_scholar"]
     )
-    limit_per_provider: int = Field(default=15, ge=1, le=50)
-    max_results: int = Field(default=30, ge=1, le=100)
+    limit_per_provider: int = Field(default=25, ge=1, le=50)
+    max_results: int = Field(default=60, ge=1, le=100)
 
 
 class RelevanceBreakdown(BaseModel):

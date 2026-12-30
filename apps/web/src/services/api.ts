@@ -220,6 +220,7 @@ export const api = {
       open_access_only?: boolean;
       sort_by?: SortOption;
       providers?: ProviderName[];
+      limit_per_provider?: number;
       max_results?: number;
     }) =>
       request<DiscoverySearchResult>("/discovery/search", {

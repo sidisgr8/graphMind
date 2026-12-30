@@ -8,7 +8,9 @@ import httpx
 from services.retrieval_engine.discovery.arxiv import ArxivProvider
 from services.retrieval_engine.discovery.base import ScholarlyProvider
 from services.retrieval_engine.discovery.cache import DiscoveryCache
+from services.retrieval_engine.discovery.crossref import CrossrefProvider
 from services.retrieval_engine.discovery.dedup import deduplicate_papers
+from services.retrieval_engine.discovery.europe_pmc import EuropePMCProvider
 from services.retrieval_engine.discovery.models import (
     DiscoveredPaper,
     DiscoverySearchResult,
@@ -28,18 +30,21 @@ class DiscoveryService:
         timeout_seconds: float = 12.0,
         cache: DiscoveryCache | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        cooldowns: dict[str, float] | None = None,
     ) -> None:
         self.providers: dict[ProviderName, ScholarlyProvider] = providers or {
             "openalex": OpenAlexProvider(),
+            "crossref": CrossrefProvider(),
+            "europe_pmc": EuropePMCProvider(),
             "semantic_scholar": SemanticScholarProvider(),
             "arxiv": ArxivProvider(),
         }
         self.timeout_seconds = timeout_seconds
         self.cache = cache if cache is not None else DiscoveryCache()
         self.transport = transport
-        # Track short per-provider cooldowns after HTTP 429 so searches stay fast (~1s vs 15s)
-        self._cooldown_until: dict[str, float] = {}
-        self._cooldown_seconds = 90.0
+        # Persistent per-provider cooldowns across requests so searches stay fast
+        self._cooldown_until: dict[str, float] = cooldowns if cooldowns is not None else {}
+        self._cooldown_seconds = 120.0
 
     async def _run_provider(
         self, client: httpx.AsyncClient, provider: ScholarlyProvider, filters: SearchFilters
@@ -59,10 +64,14 @@ class DiscoveryService:
             )
 
         start = time.perf_counter()
+        # Keep arXiv timeout tighter so slow cloud-IP throttling doesn't drag total search to 18s
+        eff_timeout = (
+            min(self.timeout_seconds, 8.0) if provider.name == "arxiv" else self.timeout_seconds
+        )
         try:
             try:
                 papers = await asyncio.wait_for(
-                    provider.search(client, filters), timeout=self.timeout_seconds
+                    provider.search(client, filters), timeout=eff_timeout
                 )
             except httpx.HTTPStatusError as first_exc:
                 if first_exc.response.status_code == 429:
@@ -74,7 +83,7 @@ class DiscoveryService:
                         raise
                     await asyncio.sleep(delay)
                     papers = await asyncio.wait_for(
-                        provider.search(client, filters), timeout=self.timeout_seconds
+                        provider.search(client, filters), timeout=eff_timeout
                     )
                 else:
                     raise

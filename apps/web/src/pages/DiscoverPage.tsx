@@ -27,6 +27,8 @@ import type {
 
 const PROVIDER_LABELS: Record<ProviderName, string> = {
   openalex: "OpenAlex",
+  crossref: "Crossref",
+  europe_pmc: "Europe PMC",
   semantic_scholar: "Semantic Scholar",
   arxiv: "arXiv",
 };
@@ -45,9 +47,12 @@ export function DiscoverPage() {
   const [sortBy, setSortBy] = useState<SortOption>("relevance");
   const [providers, setProviders] = useState<ProviderName[]>([
     "openalex",
-    "semantic_scholar",
+    "crossref",
+    "europe_pmc",
     "arxiv",
+    "semantic_scholar",
   ]);
+  const [maxResults, setMaxResults] = useState(60);
   const [targetProjectId, setTargetProjectId] = useState(params.get("project") || "");
 
   const [searchResult, setSearchResult] = useState<DiscoverySearchResult | null>(null);
@@ -73,7 +78,8 @@ export function DiscoverPage() {
         open_access_only: openAccessOnly,
         sort_by: sortBy,
         providers,
-        max_results: 30,
+        limit_per_provider: Math.min(35, Math.ceil(maxResults / 2)),
+        max_results: maxResults,
       }),
     onSuccess: (data) => {
       setSearchResult(data);
@@ -156,8 +162,8 @@ export function DiscoverPage() {
         </p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Discover papers</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Search OpenAlex, Semantic Scholar, and arXiv in parallel with automatic deduplication and
-          relevance ranking.
+          Search OpenAlex, Crossref, Europe PMC, arXiv, and Semantic Scholar in parallel with
+          automatic deduplication and relevance ranking.
         </p>
       </div>
 
@@ -246,10 +252,31 @@ export function DiscoverPage() {
                   <option value="citations">Citation count (provider)</option>
                 </select>
               </div>
+              <div>
+                <Label htmlFor="disc-max">Max results</Label>
+                <select
+                  id="disc-max"
+                  value={maxResults}
+                  onChange={(e) => setMaxResults(Number(e.target.value))}
+                  className="flex h-9 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value={30}>Up to 30 papers</option>
+                  <option value={60}>Up to 60 papers</option>
+                  <option value={100}>Up to 100 papers</option>
+                </select>
+              </div>
               <div className="lg:col-span-2">
                 <Label>Academic providers</Label>
                 <div className="flex flex-wrap gap-2 pt-0.5">
-                  {(["openalex", "semantic_scholar", "arxiv"] as ProviderName[]).map((p) => {
+                  {(
+                    [
+                      "openalex",
+                      "crossref",
+                      "europe_pmc",
+                      "arxiv",
+                      "semantic_scholar",
+                    ] as ProviderName[]
+                  ).map((p) => {
                     const active = providers.includes(p);
                     return (
                       <button

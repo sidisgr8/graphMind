@@ -27,6 +27,8 @@ from services.retrieval_engine.discovery.base import (
     normalize_title,
 )
 from services.retrieval_engine.discovery.cache import DiscoveryCache
+from services.retrieval_engine.discovery.crossref import CrossrefProvider
+from services.retrieval_engine.discovery.europe_pmc import EuropePMCProvider
 from services.retrieval_engine.discovery.models import DiscoverySearchResult, SearchFilters
 from services.retrieval_engine.discovery.openalex import OpenAlexProvider
 from services.retrieval_engine.discovery.semantic_scholar import SemanticScholarProvider
@@ -35,6 +37,7 @@ from services.retrieval_engine.discovery.service import DiscoveryService
 router = APIRouter(prefix="/discovery", tags=["discovery"])
 
 _shared_cache = DiscoveryCache()
+_shared_cooldowns: dict[str, float] = {}
 
 
 def get_discovery_service() -> DiscoveryService:
@@ -46,6 +49,8 @@ def get_discovery_service() -> DiscoveryService:
                 base_url=settings.openalex_api_url,
                 mailto=settings.openalex_mailto,
             ),
+            "crossref": CrossrefProvider(),
+            "europe_pmc": EuropePMCProvider(),
             "semantic_scholar": SemanticScholarProvider(
                 base_url=settings.semantic_scholar_api_url,
                 api_key=settings.semantic_scholar_api_key,
@@ -54,6 +59,7 @@ def get_discovery_service() -> DiscoveryService:
         },
         timeout_seconds=settings.discovery_timeout_seconds,
         cache=_shared_cache,
+        cooldowns=_shared_cooldowns,
     )
 
 
