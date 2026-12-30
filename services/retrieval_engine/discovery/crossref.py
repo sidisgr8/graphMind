@@ -34,13 +34,18 @@ class CrossrefProvider(ScholarlyProvider):
                 "container-title,is-referenced-by-count,URL,subject,type"
             ),
         }
-        filter_parts: list[str] = []
+        filter_parts: list[str] = [
+            "type:journal-article",
+            "type:proceedings-article",
+            "type:book-chapter",
+            "type:report",
+        ]
+        # Crossref OR-filters across repeated `type:` entries while excluding blog posts!
         if filters.year_from:
             filter_parts.append(f"from-pub-date:{filters.year_from}")
         if filters.year_to:
             filter_parts.append(f"until-pub-date:{filters.year_to}")
-        if filter_parts:
-            params["filter"] = ",".join(filter_parts)
+        params["filter"] = ",".join(filter_parts)
 
         if filters.sort_by == "citations":
             params["sort"] = "is-referenced-by-count"
@@ -61,6 +66,12 @@ class CrossrefProvider(ScholarlyProvider):
                 continue
 
             doi = normalize_doi(item.get("DOI"))
+            # Exclude Rogue Scholar blog-post DOIs (10.59350/*) from peer-reviewed results
+            if doi and doi.startswith("10.59350/"):
+                continue
+            item_type = str(item.get("type") or "").lower()
+            if item_type in {"posted-content", "peer-review", "component", "dataset"}:
+                continue
             raw_abs = item.get("abstract") or ""
             abstract = _WS_RE.sub(" ", _TAG_RE.sub(" ", raw_abs)).strip() or None
 

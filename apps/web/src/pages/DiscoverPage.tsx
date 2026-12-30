@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   BookmarkPlus,
@@ -12,6 +12,7 @@ import {
   Loader2,
   Search,
   SlidersHorizontal,
+  Upload,
 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -327,6 +328,60 @@ export function DiscoverPage() {
 
       {searchResult && (
         <div className="space-y-4">
+          <div className="flex flex-col gap-2 rounded-lg border border-line bg-paper/70 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 font-medium text-ink">Find more &amp; download PDFs:</span>
+              {[
+                {
+                  name: "Google Scholar",
+                  url: `https://scholar.google.com/scholar?q=${encodeURIComponent(query.trim())}`,
+                },
+                {
+                  name: "Semantic Scholar",
+                  url: `https://www.semanticscholar.org/search?q=${encodeURIComponent(query.trim())}`,
+                },
+                {
+                  name: "arXiv",
+                  url: `https://arxiv.org/search/?query=${encodeURIComponent(query.trim())}&searchtype=all`,
+                },
+                {
+                  name: "PubMed",
+                  url: `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(query.trim())}`,
+                },
+                {
+                  name: "CORE (OA PDFs)",
+                  url: `https://core.ac.uk/search?q=${encodeURIComponent(query.trim())}`,
+                },
+                {
+                  name: "OpenAlex",
+                  url: `https://openalex.org/works?default.search=${encodeURIComponent(query.trim())}`,
+                },
+                {
+                  name: "NASA ADS",
+                  url: `https://ui.adsabs.harvard.edu/search/q=${encodeURIComponent(query.trim())}`,
+                },
+              ].map((site) => (
+                <a
+                  key={site.name}
+                  href={site.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:border-accent/50 hover:text-accent"
+                >
+                  {site.name}
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              ))}
+            </div>
+            <Link
+              to={targetProjectId ? `/projects/${targetProjectId}` : "/library"}
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload PDFs
+            </Link>
+          </div>
+
           <div className="flex flex-col justify-between gap-3 rounded-lg border border-line bg-surface p-4 lg:flex-row lg:items-center">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-medium text-ink">

@@ -291,3 +291,44 @@ def test_discovery_import_library_and_cross_user_isolation(client: TestClient) -
         assert client.get("/api/v1/library").json()["total"] == 0
     finally:
         client.app.dependency_overrides.pop(get_discovery_service, None)  # type: ignore[attr-defined]
+
+
+def test_ranker_penalizes_clickbait_blog_posts_below_peer_reviewed_papers() -> None:
+    from services.retrieval_engine.discovery.models import DiscoveredPaper
+    from services.retrieval_engine.discovery.ranker import rank_papers
+
+    blog = DiscoveredPaper(
+        temp_id="cr:10.59350/3tqzy-29319",
+        title="Hyena Vs Wolf",
+        abstract=(
+            "Curious to know who would triumph in an epic showdown between a hyena and a wolf? "
+            "Look no further, we will examine their attack power."
+        ),
+        publication_year=2023,
+        venue=None,
+        doi="10.59350/3tqzy-29319",
+        citation_count=0,
+        sources=["crossref"],
+    )
+    real = DiscoveredPaper(
+        temp_id="oa:W1234",
+        title="Social Dominance and Cooperative Hunting in the Spotted Hyena (Crocuta crocuta)",
+        abstract=(
+            "We analyze 25 years of field observations of spotted hyena clans to quantify "
+            "cooperative hunting strategies, hierarchy transmission, and reproductive fitness "
+            "across variable prey densities."
+        ),
+        publication_year=2021,
+        venue="Journal of Mammalogy",
+        doi="10.1093/jmammal/test",
+        citation_count=184,
+        sources=["openalex", "europe_pmc"],
+    )
+
+    ranked = rank_papers([blog, real], SearchFilters(query="hyena"))
+    assert ranked[0].temp_id == "oa:W1234"
+    assert (ranked[0].relevance.score if ranked[0].relevance else 0) > (
+        (ranked[1].relevance.score if ranked[1].relevance else 0) + 30
+    )
+    blog_reasons = ranked[1].relevance.reasons if ranked[1].relevance else []
+    assert any("blog" in r.lower() for r in blog_reasons)
