@@ -82,7 +82,7 @@ def rebuild_user_graph(db: Session, owner_id: str) -> dict[str, int]:
         node_key_by_id[node.id] = ckey
         props = _load_props(node.properties_json)
         kept: dict[str, object] = {}
-        for k in ("x", "y", "note", "edited", "project_id", "manual"):
+        for k in ("x", "y", "w", "note", "edited", "project_id", "manual"):
             if k in props and props[k] is not None:
                 kept[k] = props[k]
         if kept:

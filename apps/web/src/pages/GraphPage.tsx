@@ -107,9 +107,17 @@ function formatRelation(rel: string): string {
 }
 
 function estimateNodeHeight(n: GraphNodeDTO): number {
-  if (n.node_type === "Paper") return 100;
-  if (n.node_type === "Finding" || n.node_type === "Limitation") return 96;
-  return n.label.length > 28 ? 72 : 58;
+  const textLen = n.label.length;
+  if (n.node_type === "Paper") {
+    const lines = Math.max(2, Math.ceil(textLen / 34));
+    return 44 + lines * 19;
+  }
+  if (n.node_type === "Finding" || n.node_type === "Limitation") {
+    const lines = Math.max(3, Math.ceil(textLen / 38));
+    return 56 + lines * 18;
+  }
+  const lines = Math.max(1, Math.ceil(textLen / 24));
+  return 40 + lines * 18;
 }
 
 function readSavedPos(node: GraphNodeDTO): { x: number; y: number } | null {
@@ -119,6 +127,27 @@ function readSavedPos(node: GraphNodeDTO): { x: number; y: number } | null {
     return { x, y };
   }
   return null;
+}
+
+function readSavedWidth(node: GraphNodeDTO): number | undefined {
+  const w = node.properties?.w;
+  if (typeof w === "number" && Number.isFinite(w) && w >= 180 && w <= 560) {
+    return Math.round(w);
+  }
+  return undefined;
+}
+
+function readFullText(node: GraphNodeDTO): string | undefined {
+  if (typeof node.properties?.full_title === "string" && node.properties.full_title.trim()) {
+    return node.properties.full_title.trim();
+  }
+  if (
+    typeof node.properties?.full_statement === "string" &&
+    node.properties.full_statement.trim()
+  ) {
+    return node.properties.full_statement.trim();
+  }
+  return undefined;
 }
 
 function computeAutoLayout(subgraph: SubgraphResponse): PosMap {
@@ -175,10 +204,10 @@ function computeAutoLayout(subgraph: SubgraphResponse): PosMap {
     positions[n.id] = { x: -rowWidth / 2 + col * bridgeGapX, y: row * bridgeGapY };
   });
 
-  const paperBaseY = sharedBridges.length > 0 ? bridgeRows * bridgeGapY + 96 : 0;
+  const paperBaseY = sharedBridges.length > 0 ? bridgeRows * bridgeGapY + 104 : 0;
   const paperPerRow = Math.min(3, Math.max(1, papers.length));
-  const columnWidth = 468;
-  const paperCardWidth = 264;
+  const columnWidth = 516;
+  const paperCardWidth = 292;
   const numPaperRows = Math.ceil(papers.length / paperPerRow);
 
   let currentRowY = paperBaseY;
@@ -186,7 +215,7 @@ function computeAutoLayout(subgraph: SubgraphResponse): PosMap {
     const rowPapers = papers.slice(pr * paperPerRow, (pr + 1) * paperPerRow);
     const totalRowW = (rowPapers.length - 1) * columnWidth + paperCardWidth;
     const startX = -totalRowW / 2;
-    let maxChildBottom = currentRowY + 132;
+    let maxChildBottom = currentRowY + 160;
 
     rowPapers.forEach((paper, colIdx) => {
       const px = startX + colIdx * columnWidth;
@@ -200,28 +229,28 @@ function computeAutoLayout(subgraph: SubgraphResponse): PosMap {
         (c) => c.node_type === "Finding" || c.node_type === "Limitation"
       );
 
-      let cy = currentRowY + 154;
-      const subGapX = 216;
+      let cy = currentRowY + estimateNodeHeight(paper) + 46;
+      const subGapX = 228;
       const center = px + paperCardWidth / 2;
       for (let i = 0; i < compactChildren.length; i += 2) {
         const pair = compactChildren.slice(i, i + 2);
         if (pair.length === 1) {
-          positions[pair[0].id] = { x: center - 100, y: cy };
-          cy += estimateNodeHeight(pair[0]) + 18;
+          positions[pair[0].id] = { x: center - 104, y: cy };
+          cy += estimateNodeHeight(pair[0]) + 20;
         } else {
-          positions[pair[0].id] = { x: center - subGapX / 2 - 100, y: cy };
-          positions[pair[1].id] = { x: center + subGapX / 2 - 100, y: cy };
-          cy += Math.max(estimateNodeHeight(pair[0]), estimateNodeHeight(pair[1])) + 18;
+          positions[pair[0].id] = { x: center - subGapX / 2 - 104, y: cy };
+          positions[pair[1].id] = { x: center + subGapX / 2 - 104, y: cy };
+          cy += Math.max(estimateNodeHeight(pair[0]), estimateNodeHeight(pair[1])) + 20;
         }
       }
       for (const wc of wideChildren) {
-        positions[wc.id] = { x: center - 122, y: cy };
-        cy += estimateNodeHeight(wc) + 18;
+        positions[wc.id] = { x: center - 134, y: cy };
+        cy += estimateNodeHeight(wc) + 22;
       }
       if (cy > maxChildBottom) maxChildBottom = cy;
     });
 
-    currentRowY = maxChildBottom + 74;
+    currentRowY = maxChildBottom + 78;
   }
 
   if (orphans.length > 0) {
@@ -260,8 +289,10 @@ export function GraphPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showInspector, setShowInspector] = useState(true);
 
-  // Interactive movement & editing state
+  // Interactive movement, resizing & editing state
   const [positions, setPositions] = useState<PosMap>({});
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [undoStack, setUndoStack] = useState<PosMap[]>([]);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [toastError, setToastError] = useState<string | null>(null);
@@ -357,6 +388,14 @@ export function GraphPage() {
       }
       return next;
     });
+    setWidths((prev) => {
+      const next: Record<string, number> = { ...prev };
+      for (const n of activeData.nodes) {
+        const savedW = readSavedWidth(n);
+        if (savedW && next[n.id] === undefined) next[n.id] = savedW;
+      }
+      return next;
+    });
   }, [activeData]);
 
   // Sync edit form whenever user switches selected node/edge
@@ -435,6 +474,37 @@ export function GraphPage() {
       setPositions((prev) => ({ ...prev, ...moveUpdates }));
     }
   }, []);
+
+  const handleToggleExpand = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleResizePreview = useCallback((id: string, width: number) => {
+    const clamped = Math.max(180, Math.min(560, Math.round(width)));
+    setWidths((prev) => (prev[id] === clamped ? prev : { ...prev, [id]: clamped }));
+  }, []);
+
+  const handleResizeEnd = useCallback(
+    async (id: string, width: number) => {
+      const clamped = Math.max(180, Math.min(560, Math.round(width)));
+      setWidths((prev) => ({ ...prev, [id]: clamped }));
+      setSaveState("saving");
+      try {
+        await api.graph.updateNode(id, { w: clamped });
+        setSaveState("saved");
+        setTimeout(() => setSaveState((s) => (s === "saved" ? "idle" : s)), 1800);
+      } catch (err) {
+        setSaveState("error");
+        showError(err, "Failed to save card width.");
+      }
+    },
+    [showError]
+  );
 
   const handleUndo = useCallback(() => {
     setUndoStack((prev) => {
@@ -680,9 +750,12 @@ export function GraphPage() {
         position: positions[n.id] || readSavedPos(n) || auto[n.id] || { x: 0, y: 0 },
         data: {
           label: n.label,
+          fullText: readFullText(n),
           nodeType: n.node_type,
           year: n.year,
           degree: isBridge ? connectedPapers.get(n.id)?.size || deg : deg,
+          width: widths[n.id] ?? readSavedWidth(n),
+          expanded: expandedIds.has(n.id),
           isSharedBridge: isBridge,
           isManual,
           isEdited,
@@ -691,6 +764,9 @@ export function GraphPage() {
           connectMode,
           selected: n.id === selectedNodeId,
           dimmed: hasSelection && !activeNodeSet.has(n.id),
+          onToggleExpand: handleToggleExpand,
+          onResizePreview: handleResizePreview,
+          onResizeEnd: handleResizeEnd,
         },
       };
     });
@@ -722,6 +798,8 @@ export function GraphPage() {
           id: e.id,
           source,
           target,
+          sourceHandle: "bottom",
+          targetHandle: "top",
           type: "default",
           interactionWidth: 22,
           animated: isSelected,
@@ -746,11 +824,16 @@ export function GraphPage() {
     nodeById,
     edgeById,
     positions,
+    widths,
+    expandedIds,
     selectedNodeId,
     selectedEdgeId,
     hoveredEdgeId,
     connectMode,
     connectSourceId,
+    handleToggleExpand,
+    handleResizePreview,
+    handleResizeEnd,
   ]);
 
   const selectedNodeConnections = useMemo(() => {
@@ -1660,8 +1743,8 @@ export function GraphPage() {
                         <Badge tone="teal">Custom</Badge>
                       )}
                     </div>
-                    <p className="font-serif text-[15px] font-semibold leading-snug text-ink">
-                      {selectedNode.label}
+                    <p className="break-words font-serif text-[15px] font-semibold leading-snug text-ink">
+                      {readFullText(selectedNode) || selectedNode.label}
                     </p>
 
                     {typeof selectedNode.properties?.note === "string" &&

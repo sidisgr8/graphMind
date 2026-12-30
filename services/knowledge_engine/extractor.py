@@ -328,19 +328,22 @@ def extract_paper_graph(
     edges: list[ExtractedEdge] = []
 
     paper_key = paper.id
+    paper_props: dict[str, object] = {
+        "venue": paper.venue,
+        "doi": paper.canonical_doi,
+        "arxiv_id": paper.arxiv_id,
+        "citation_count": paper.citation_count,
+    }
+    if len(paper.title) > 260:
+        paper_props["full_title"] = paper.title
     nodes.append(
         ExtractedNode(
             node_type="Paper",
             canonical_key=paper_key,
-            label=paper.title[:160],
+            label=paper.title[:260],
             year=paper.publication_year,
             paper_id=paper.id,
-            properties={
-                "venue": paper.venue,
-                "doi": paper.canonical_doi,
-                "arxiv_id": paper.arxiv_id,
-                "citation_count": paper.citation_count,
-            },
+            properties=paper_props,
         )
     )
 

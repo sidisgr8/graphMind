@@ -81,6 +81,7 @@ class CreateNodeRequest(BaseModel):
     paper_id: str | None = None
     x: float | None = None
     y: float | None = None
+    w: float | None = Field(default=None, ge=180, le=560)
 
 
 class UpdateNodeRequest(BaseModel):
@@ -91,6 +92,7 @@ class UpdateNodeRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
     x: float | None = None
     y: float | None = None
+    w: float | None = Field(default=None, ge=180, le=560)
 
 
 class NodePositionItem(BaseModel):
@@ -320,6 +322,8 @@ def create_node(
         props["x"] = round(payload.x, 1)
     if payload.y is not None:
         props["y"] = round(payload.y, 1)
+    if payload.w is not None:
+        props["w"] = round(payload.w, 1)
 
     node = GraphNode(
         owner_scope=auth.user.id,
@@ -398,6 +402,8 @@ def update_node(
         props["x"] = round(payload.x, 1)
     if payload.y is not None:
         props["y"] = round(payload.y, 1)
+    if payload.w is not None:
+        props["w"] = round(payload.w, 1)
 
     if content_changed:
         props["edited"] = True

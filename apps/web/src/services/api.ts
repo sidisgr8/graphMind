@@ -407,6 +407,7 @@ export const api = {
         note?: string | null;
         x?: number;
         y?: number;
+        w?: number;
       }
     ) =>
       request<GraphNodeDTO>(`/graph/nodes/${nodeId}`, {
