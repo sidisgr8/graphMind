@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Loader2, Trash2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Check, Copy, FileDown, FileText, Loader2, Trash2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
@@ -9,11 +10,22 @@ import { api, ApiError } from "@/services/api";
 
 export function ReviewsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [topic, setTopic] = useState("");
   const [projectId, setProjectId] = useState("");
   const [depth, setDepth] = useState<"concise" | "standard" | "deep">("standard");
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const exportReportMutation = useMutation({
+    mutationFn: (reviewId: string) =>
+      api.reports.create({ report_type: "literature_review", source_id: reviewId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reports"] });
+      navigate("/reports");
+    },
+  });
 
   const { data: projectsData } = useQuery({
     queryKey: ["projects", "reviews-select"],
@@ -151,11 +163,58 @@ export function ReviewsPage() {
       )}
 
       {active ? (
-        <Card className="p-6 space-y-6">
-          <div className="border-b border-line pb-4">
-            <Badge tone="amber">Automated synthesis (not PRISMA systematic review)</Badge>
-            <h2 className="mt-2 font-serif text-2xl font-semibold text-ink">{active.title}</h2>
-            <p className="mt-1 text-xs text-ink-subtle">{active.disclaimer}</p>
+        <Card className="space-y-6 p-6">
+          <div className="space-y-2 border-b border-line pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="neutral">Draft synthesis</Badge>
+                <span className="text-xs text-ink-subtle">
+                  {active.paper_ids.length} paper{active.paper_ids.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={async () => {
+                    const md = [
+                      `# ${active.title}`,
+                      ...active.sections.map((s) => `## ${s.title}\n\n${s.content_md}`),
+                      `## References\n\n${active.references.map((r) => `- ${r}`).join("\n")}`,
+                    ].join("\n\n");
+                    await navigator.clipboard.writeText(md);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }}
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-teal" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Markdown
+                    </>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={exportReportMutation.isPending}
+                  onClick={() => exportReportMutation.mutate(active.id)}
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  Save to Reports
+                </Button>
+              </div>
+            </div>
+            <h2 className="font-serif text-2xl font-semibold text-ink">{active.title}</h2>
+            <p className="text-xs text-ink-subtle">
+              Generated from papers in your workspace — verify key claims against the cited
+              sources below.
+            </p>
           </div>
           {active.sections.map((sec) => (
             <section key={sec.key} className="space-y-2">
@@ -172,6 +231,7 @@ export function ReviewsPage() {
                 <li key={i}>{ref}</li>
               ))}
             </ul>
+            <p className="mt-4 text-[11px] italic text-ink-subtle">{active.disclaimer}</p>
           </section>
         </Card>
       ) : (
