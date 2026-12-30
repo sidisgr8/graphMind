@@ -35,8 +35,8 @@ const NAV_ITEMS = [
   { to: "/compare", label: "Paper Comparison", icon: Scale, phase: 4 },
   { to: "/gaps", label: "Research Gaps", icon: SearchCode, phase: 8 },
   { to: "/hypotheses", label: "Hypotheses", icon: Lightbulb, phase: 8 },
-  { to: "/experiments", label: "Experiment Planner", icon: FlaskConical, phase: 8 },
-  { to: "/agents", label: "Agent Traces", icon: Network, phase: 7 },
+  { to: "/experiments", label: "Study Planner", icon: FlaskConical, phase: 8 },
+  { to: "/agents", label: "Deep Audit", icon: Network, phase: 7 },
   { to: "/reports", label: "Reports", icon: FileText, phase: 8 },
 ];
 

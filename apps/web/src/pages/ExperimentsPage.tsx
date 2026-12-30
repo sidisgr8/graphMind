@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FlaskConical, Loader2, Plus, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Code2, FileDown, FlaskConical, Loader2, Plus, Trash2, X } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Field";
+import { DiscoveryPipelineBar } from "@/components/DiscoveryPipelineBar";
 import { api } from "@/services/api";
 
 export function ExperimentsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [objective, setObjective] = useState("");
@@ -47,15 +50,31 @@ export function ExperimentsPage() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.experiments.remove(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["experiments"] }),
+  });
+
+  const exportReportMutation = useMutation({
+    mutationFn: (planId: string) =>
+      api.reports.create({ report_type: "experiment_plan", source_id: planId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reports"] });
+      navigate("/reports");
+    },
+  });
+
   return (
     <div className="space-y-6">
+      <DiscoveryPipelineBar active="experiments" />
+
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Validation</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Experiment planner</h1>
+          <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Step 3 of 3</p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Study planner</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Structured study protocols and reproducible Python templates (no code is executed on
-            the server).
+            Turn any hypothesis into a clear, reproducible research protocol — with variables,
+            controls, confounds, and checklists.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -143,31 +162,53 @@ export function ExperimentsPage() {
       ) : visiblePlans.length === 0 ? (
         <Card className="flex flex-col items-center justify-center px-6 py-14 text-center">
           <FlaskConical className="h-8 w-8 text-ink-subtle" />
-          <p className="mt-3 text-sm font-medium text-ink">No experiment plans yet</p>
+          <p className="mt-3 text-sm font-medium text-ink">No study protocols yet</p>
           <p className="mt-1 text-xs text-ink-muted">
-            Convert a hypothesis or click &ldquo;New study protocol&rdquo; above.
+            Convert a hypothesis in Step 2 or click &ldquo;New study protocol&rdquo; above.
           </p>
         </Card>
       ) : (
         <div className="space-y-4">
           {visiblePlans.map((p) => (
             <Card key={p.id} className="space-y-4 p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-serif text-xl font-semibold text-ink">{p.title}</h2>
-                <Badge tone="neutral">Reproducible protocol</Badge>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="min-w-0 flex-1 font-serif text-xl font-semibold text-ink">
+                  {p.title}
+                </h2>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => exportReportMutation.mutate(p.id)}
+                    disabled={exportReportMutation.isPending}
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    Save to Reports
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => deleteMutation.mutate(p.id)}
+                    className="rounded border border-line p-1.5 text-ink-subtle hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    aria-label="Delete study protocol"
+                    title="Delete study protocol"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
+
               <p className="text-sm text-ink-muted">{p.objective}</p>
 
               {(p.datasets.length > 0 || p.metrics.length > 0) && (
                 <div className="flex flex-wrap gap-1.5">
                   {p.datasets.map((d) => (
                     <Badge key={`d-${d}`} tone="accent">
-                      Dataset / Target: {d}
+                      Target / Dataset: {d}
                     </Badge>
                   ))}
                   {p.metrics.map((m) => (
                     <Badge key={`m-${m}`} tone="teal">
-                      Metric: {m}
+                      Measure: {m}
                     </Badge>
                   ))}
                 </div>
@@ -176,11 +217,11 @@ export function ExperimentsPage() {
               <div className="grid gap-4 text-xs sm:grid-cols-2">
                 <div>
                   <h3 className="font-semibold uppercase tracking-wide text-ink-subtle">
-                    Baselines / Controls
+                    Baselines &amp; controls
                   </h3>
-                  <ul className="mt-1.5 space-y-1 text-ink-muted">
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-muted">
                     {p.baselines.map((b) => (
-                      <li key={b}>• {b}</li>
+                      <li key={b}>{b}</li>
                     ))}
                   </ul>
                 </div>
@@ -188,19 +229,19 @@ export function ExperimentsPage() {
                   <h3 className="font-semibold uppercase tracking-wide text-ink-subtle">
                     Independent variables
                   </h3>
-                  <ul className="mt-1.5 space-y-1 text-ink-muted">
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-muted">
                     {p.independent_vars.map((v) => (
-                      <li key={v}>• {v}</li>
+                      <li key={v}>{v}</li>
                     ))}
                   </ul>
                 </div>
                 <div>
                   <h3 className="font-semibold uppercase tracking-wide text-ink-subtle">
-                    Expected challenges &amp; confounds
+                    Expected confounds &amp; limits
                   </h3>
-                  <ul className="mt-1.5 space-y-1 text-ink-muted">
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-muted">
                     {p.expected_challenges.map((c) => (
-                      <li key={c}>• {c}</li>
+                      <li key={c}>{c}</li>
                     ))}
                   </ul>
                 </div>
@@ -208,9 +249,9 @@ export function ExperimentsPage() {
                   <h3 className="font-semibold uppercase tracking-wide text-ink-subtle">
                     Reproducibility checklist
                   </h3>
-                  <ul className="mt-1.5 space-y-1 text-ink-muted">
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-muted">
                     {p.reproducibility.map((r) => (
-                      <li key={r}>• {r}</li>
+                      <li key={r}>{r}</li>
                     ))}
                   </ul>
                 </div>
@@ -218,15 +259,23 @@ export function ExperimentsPage() {
 
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
-                  Procedure
+                  Protocol steps
                 </h3>
                 <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-ink">
                   {p.procedure_md}
                 </p>
               </div>
-              <pre className="overflow-x-auto rounded-md border border-line bg-paper p-3 font-mono text-[11px] text-ink">
-                {p.code_template_py}
-              </pre>
+
+              {/* Keep code template collapsed by default so non-coders aren't overwhelmed */}
+              <details className="rounded-md border border-line bg-paper/60 p-3 text-xs">
+                <summary className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink-muted hover:text-ink">
+                  <Code2 className="h-3.5 w-3.5" />
+                  Optional Python config template
+                </summary>
+                <pre className="mt-2.5 overflow-x-auto rounded border border-line bg-surface p-3 font-mono text-[11px] text-ink">
+                  {p.code_template_py}
+                </pre>
+              </details>
             </Card>
           ))}
         </div>

@@ -13,6 +13,7 @@ from services.api.core.database import get_db
 from services.api.core.exceptions import NotFoundError
 from services.api.deps import AuthContext, get_auth_context
 from services.api.models.investigation import AgentExecutionLog, Investigation
+from services.api.schemas.common import MessageResponse
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -147,3 +148,21 @@ def get_investigation_trace(
         ),
         steps=steps,
     )
+
+
+@router.delete("/investigations/{investigation_id}", response_model=MessageResponse)
+def delete_investigation(
+    investigation_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    inv = (
+        db.query(Investigation)
+        .filter(Investigation.id == investigation_id, Investigation.owner_id == auth.user.id)
+        .first()
+    )
+    if inv is None:
+        raise NotFoundError("Investigation not found.")
+    db.delete(inv)
+    db.commit()
+    return MessageResponse(message="Investigation deleted.")

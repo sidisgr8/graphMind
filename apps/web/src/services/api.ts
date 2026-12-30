@@ -438,6 +438,8 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    remove: (id: string) =>
+      request<{ message: string }>(`/experiments/${id}`, { method: "DELETE" }),
   },
   reports: {
     list: () => request<ReportItem[]>("/reports"),
@@ -464,5 +466,7 @@ export const api = {
         "/agents/investigate",
         { method: "POST", body: JSON.stringify(body) }
       ),
+    remove: (id: string) =>
+      request<{ message: string }>(`/agents/investigations/${id}`, { method: "DELETE" }),
   },
 };

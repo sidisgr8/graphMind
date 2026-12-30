@@ -720,6 +720,24 @@ def log_experiment_result(
     )
 
 
+@router.delete("/experiments/{experiment_id}", response_model=MessageResponse)
+def delete_experiment_plan(
+    experiment_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    plan = (
+        db.query(ExperimentPlan)
+        .filter(ExperimentPlan.id == experiment_id, ExperimentPlan.owner_id == auth.user.id)
+        .first()
+    )
+    if plan is None:
+        raise NotFoundError("Experiment plan not found.")
+    db.delete(plan)
+    db.commit()
+    return MessageResponse(message="Study plan deleted.")
+
+
 # ---------- Reports & Exports ----------
 
 

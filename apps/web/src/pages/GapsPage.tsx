@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Compass, Lightbulb, Loader2, SearchCode, Trash2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { DiscoveryPipelineBar } from "@/components/DiscoveryPipelineBar";
 import { api } from "@/services/api";
 
 export function GapsPage() {
@@ -42,6 +43,7 @@ export function GapsPage() {
 
   return (
     <div className="space-y-6">
+      <DiscoveryPipelineBar active="gaps" />
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">Discovery</p>
