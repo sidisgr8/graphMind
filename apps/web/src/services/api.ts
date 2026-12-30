@@ -383,6 +383,77 @@ export const api = {
         `/graph/neighbours?node_id=${encodeURIComponent(nodeId)}&depth=${depth}`
       ),
     edgeDetail: (edgeId: string) => request<GraphEdgeDTO>(`/graph/edges/${edgeId}`),
+    createNode: (body: {
+      label: string;
+      node_type: string;
+      year?: number | null;
+      note?: string | null;
+      project_id?: string | null;
+      paper_id?: string | null;
+      x?: number;
+      y?: number;
+    }) =>
+      request<GraphNodeDTO>("/graph/nodes", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    updateNode: (
+      nodeId: string,
+      body: {
+        label?: string;
+        node_type?: string;
+        year?: number | null;
+        clear_year?: boolean;
+        note?: string | null;
+        x?: number;
+        y?: number;
+      }
+    ) =>
+      request<GraphNodeDTO>(`/graph/nodes/${nodeId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    deleteNode: (nodeId: string) =>
+      request<{ message: string }>(`/graph/nodes/${nodeId}`, { method: "DELETE" }),
+    savePositions: (positions: Array<{ id: string; x: number; y: number }>) =>
+      request<{ updated: number }>("/graph/nodes/positions", {
+        method: "POST",
+        body: JSON.stringify({ positions }),
+      }),
+    resetPositions: (project_id?: string | null) =>
+      request<{ updated: number }>("/graph/positions/reset", {
+        method: "POST",
+        body: JSON.stringify({ project_id: project_id || null }),
+      }),
+    createEdge: (body: {
+      source_node_id: string;
+      target_node_id: string;
+      relation_type: string;
+      source_paper_id?: string | null;
+      page_ref?: number | null;
+      evidence_snippet?: string | null;
+      confidence?: number;
+    }) =>
+      request<GraphEdgeDTO>("/graph/edges", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    updateEdge: (
+      edgeId: string,
+      body: {
+        relation_type?: string;
+        page_ref?: number | null;
+        clear_page_ref?: boolean;
+        evidence_snippet?: string | null;
+        confidence?: number;
+      }
+    ) =>
+      request<GraphEdgeDTO>(`/graph/edges/${edgeId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    deleteEdge: (edgeId: string) =>
+      request<{ message: string }>(`/graph/edges/${edgeId}`, { method: "DELETE" }),
   },
   reviews: {
     list: () => request<LiteratureReviewItem[]>("/reviews"),

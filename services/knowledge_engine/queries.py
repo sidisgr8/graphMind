@@ -82,6 +82,16 @@ def _edge_dto(e: GraphEdge) -> GraphEdgeDTO:
     )
 
 
+def _parse_props(raw: str | None) -> dict[str, object]:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
 def get_subgraph(
     db: Session,
     owner_id: str,
@@ -93,6 +103,7 @@ def get_subgraph(
     max_nodes: int = 80,
 ) -> SubgraphResponse:
     edge_q = db.query(GraphEdge).filter(GraphEdge.owner_scope == owner_id)
+    proj_paper_ids: list[str] | None = None
     if project_id:
         proj_paper_ids = [
             r[0]
@@ -100,24 +111,51 @@ def get_subgraph(
             .filter(ProjectPaper.owner_id == owner_id, ProjectPaper.project_id == project_id)
             .all()
         ]
-        if not proj_paper_ids:
-            return SubgraphResponse(nodes=[], edges=[])
-        edge_q = edge_q.filter(GraphEdge.source_paper_id.in_(proj_paper_ids))
+        if proj_paper_ids:
+            edge_q = edge_q.filter(GraphEdge.source_paper_id.in_(proj_paper_ids))
     if relation_types:
         edge_q = edge_q.filter(GraphEdge.relation_type.in_(relation_types))
 
-    edges = edge_q.limit(400).all()
-    if not edges:
-        return SubgraphResponse(nodes=[], edges=[])
+    edges = [] if (project_id and not proj_paper_ids) else edge_q.limit(400).all()
 
     node_ids = {e.source_node_id for e in edges} | {e.target_node_id for e in edges}
-    node_q = db.query(GraphNode).filter(
-        GraphNode.owner_scope == owner_id, GraphNode.id.in_(node_ids)
-    )
-    if node_types:
-        node_q = node_q.filter(GraphNode.node_type.in_(node_types))
 
-    all_nodes = node_q.all()
+    # Include standalone/manual nodes created by the user even before they have edges
+    manual_nodes: list[GraphNode] = []
+    if not relation_types:
+        cand_q = db.query(GraphNode).filter(
+            GraphNode.owner_scope == owner_id,
+            GraphNode.properties_json.isnot(None),
+        )
+        if node_types:
+            cand_q = cand_q.filter(GraphNode.node_type.in_(node_types))
+        for cand in cand_q.all():
+            if cand.id in node_ids:
+                continue
+            props = _parse_props(cand.properties_json)
+            if not props.get("manual"):
+                continue
+            if project_id:
+                cand_proj = props.get("project_id")
+                if cand_proj and cand_proj != project_id:
+                    continue
+                if not cand_proj and not proj_paper_ids:
+                    continue
+            manual_nodes.append(cand)
+
+    all_nodes: list[GraphNode] = []
+    if node_ids:
+        node_q = db.query(GraphNode).filter(
+            GraphNode.owner_scope == owner_id, GraphNode.id.in_(node_ids)
+        )
+        if node_types:
+            node_q = node_q.filter(GraphNode.node_type.in_(node_types))
+        all_nodes.extend(node_q.all())
+    all_nodes.extend(manual_nodes)
+
+    if not all_nodes:
+        return SubgraphResponse(nodes=[], edges=[])
+
     if year_from is not None or year_to is not None:
         filtered: list[GraphNode] = []
         for n in all_nodes:
