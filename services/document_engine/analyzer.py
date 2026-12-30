@@ -18,10 +18,10 @@ _KNOWN_DATASETS_RE = re.compile(
     r"MS MARCO|BEIR|MMLU|GSM8K|HumanEval|WikiText|CIFAR-10|CIFAR-100|MNIST|"
     r"MS-COCO|PubMed|SciFact|FEVER|MuSiQue|2WikiMultiHopQA|KILT)\b"
 )
+# Match uppercase acronyms case-sensitively so words like "map" or "em" don't false-match.
 _KNOWN_METRICS_RE = re.compile(
     r"\b(F1|EM|Exact Match|BLEU|ROUGE-?[12L]?|BERTScore|MRR|nDCG@?\d*|NDCG|MAP|"
-    r"Recall@?\d*|Precision@?\d*|Accuracy|AUROC|AUC|Perplexity|Latency|Throughput)\b",
-    re.IGNORECASE,
+    r"Recall@?\d*|Precision@?\d*|AUROC|AUC|[Aa]ccuracy|[Pp]erplexity|[Ll]atency|[Tt]hroughput)\b"
 )
 
 

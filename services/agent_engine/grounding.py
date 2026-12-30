@@ -108,6 +108,7 @@ def verify_and_filter_citations(
     cleaned = re.sub(r" {2,}", " ", cleaned).strip()
 
     verified = [allowed_by_label[lbl] for lbl in used_labels]
+    verified.sort(key=lambda c: int(c.label[1:]) if c.label[1:].isdigit() else 999)
     return cleaned, verified, stripped_invalid
 
 

@@ -17,6 +17,46 @@ import type { ChatMessage } from "@/types/api";
 
 function MessageCard({ msg }: { msg: ChatMessage }) {
   const isUser = msg.role === "user";
+  const [highlightedCit, setHighlightedCit] = useState<string | null>(null);
+
+  const sortedCitations = [...msg.citations].sort((a, b) => {
+    const na = Number.parseInt(a.label.replace(/\D/g, ""), 10) || 999;
+    const nb = Number.parseInt(b.label.replace(/\D/g, ""), 10) || 999;
+    return na - nb;
+  });
+
+  const jumpToCitation = (label: string) => {
+    const el = document.getElementById(`cit-${msg.id}-${label}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedCit(label);
+      setTimeout(() => setHighlightedCit((prev) => (prev === label ? null : prev)), 2200);
+    }
+  };
+
+  const friendlyMode = (mode?: string | null) => {
+    if (!mode) return "";
+    if (mode.startsWith("llm:")) return "AI synthesized";
+    if (mode === "extractive_no_llm") return "Verified excerpts";
+    if (mode.startsWith("extractive_fallback")) {
+      const m = mode.match(/\(([^)]+)\)/);
+      return m ? `Excerpts (${m[1]})` : "Excerpts (fallback)";
+    }
+    return mode;
+  };
+
+  const friendlyStrategy = (strat?: string | null) => {
+    if (!strat) return "";
+    const map: Record<string, string> = {
+      adaptive_graphrag: "Multi-hop search",
+      graph: "Multi-hop search",
+      hybrid: "Hybrid search",
+      keyword: "Keyword match",
+      vector: "Conceptual search",
+    };
+    return map[strat] || strat;
+  };
+
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div
@@ -42,10 +82,16 @@ function MessageCard({ msg }: { msg: ChatMessage }) {
               </Badge>
             )}
             {msg.retrieval_strategy && (
-              <Badge tone="neutral">Strategy: {msg.retrieval_strategy}</Badge>
+              <Badge tone="neutral" title={msg.retrieval_strategy}>
+                {friendlyStrategy(msg.retrieval_strategy)}
+              </Badge>
             )}
             {msg.escalated && <Badge tone="amber">Escalated</Badge>}
-            {msg.generation_mode && <Badge tone="accent">{msg.generation_mode}</Badge>}
+            {msg.generation_mode && (
+              <Badge tone="accent" title={msg.generation_mode}>
+                {friendlyMode(msg.generation_mode)}
+              </Badge>
+            )}
             {msg.latency_ms !== null && msg.latency_ms !== undefined && (
               <span className="font-mono text-[10px] text-ink-subtle">{msg.latency_ms} ms</span>
             )}
@@ -59,7 +105,11 @@ function MessageCard({ msg }: { msg: ChatMessage }) {
         {isUser ? (
           <p className="whitespace-pre-wrap">{msg.content_md}</p>
         ) : (
-          <MarkdownText content={msg.content_md} className="text-sm text-ink" />
+          <MarkdownText
+            content={msg.content_md}
+            className="text-sm text-ink"
+            onCitationClick={sortedCitations.length > 0 ? jumpToCitation : undefined}
+          />
         )}
 
         {!isUser && msg.graph_paths && msg.graph_paths.length > 0 && (
@@ -80,16 +130,21 @@ function MessageCard({ msg }: { msg: ChatMessage }) {
           </div>
         )}
 
-        {!isUser && msg.citations.length > 0 && (
+        {!isUser && sortedCitations.length > 0 && (
           <div className="mt-4 space-y-2 border-t border-line pt-3">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
-              Verified sources ({msg.citations.length})
+              Verified sources ({sortedCitations.length})
             </p>
             <div className="space-y-1.5">
-              {msg.citations.map((cit) => (
+              {sortedCitations.map((cit) => (
                 <div
                   key={cit.chunk_id}
-                  className="rounded border border-line bg-paper px-3 py-2 text-xs"
+                  id={`cit-${msg.id}-${cit.label}`}
+                  className={`rounded border px-3 py-2 text-xs transition-all ${
+                    highlightedCit === cit.label
+                      ? "border-accent bg-accent-soft/60 ring-2 ring-accent/30"
+                      : "border-line bg-paper"
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
@@ -264,34 +319,52 @@ export function ChatPage() {
                 ))}
               </select>
             )}
-            <span className="ml-2 text-ink-subtle">Mode:</span>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as typeof mode)}
-              aria-label="Retrieval mode"
-              className="h-7 rounded border border-line bg-surface px-2 text-xs text-ink"
-            >
-              <option value="adaptive">Adaptive GraphRAG (auto)</option>
-              <option value="hybrid">Hybrid (BM25 + Vector)</option>
-              <option value="graph">GraphRAG (multi-hop)</option>
-              <option value="keyword">Keyword (BM25)</option>
-              <option value="vector">Vector cosine</option>
-            </select>
+            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-ink-subtle">Mode:</span>
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as typeof mode)}
+                aria-label="Retrieval mode"
+                className="h-7 rounded border border-line bg-surface px-2 text-xs text-ink"
+              >
+                <option value="adaptive">Smart synthesis (auto)</option>
+                <option value="hybrid">Hybrid (keyword + meaning)</option>
+                <option value="graph">Multi-hop (connections)</option>
+                <option value="keyword">Exact keywords</option>
+                <option value="vector">Conceptual similarity</option>
+              </select>
+            </div>
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
             {activeSession && activeSession.messages.length > 0 ? (
               activeSession.messages.map((m) => <MessageCard key={m.id} msg={m} />)
             ) : (
-              <div className="flex h-full flex-col items-center justify-center py-16 text-center">
+              <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                 <MessageSquareText className="h-8 w-8 text-ink-subtle" />
                 <h2 className="mt-3 text-sm font-semibold text-ink">
                   Ask evidence-backed questions across your papers
                 </h2>
                 <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-muted">
-                  Every citation is strictly verified against indexed passages from your uploaded
-                  PDFs. If evidence is missing, GraphMind abstains rather than fabricating answers.
+                  Every citation is strictly verified against your imported abstracts and uploaded
+                  PDFs. If evidence is missing, GraphMind says so instead of inventing answers.
                 </p>
+                <div className="mt-5 flex max-w-xl flex-wrap justify-center gap-2">
+                  {[
+                    "Compare the main methods and findings across these papers",
+                    "What limitations or open challenges do these studies highlight?",
+                    "Where do these papers agree or disagree?",
+                  ].map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => setQuestion(prompt)}
+                      className="rounded-full border border-line bg-paper px-3 py-1.5 text-[11.5px] text-ink-muted transition-colors hover:border-accent/50 hover:text-ink"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>

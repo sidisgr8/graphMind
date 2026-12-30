@@ -62,7 +62,7 @@ export function DashboardPage() {
               Discover papers
             </Button>
           </Link>
-          <Link to="/projects">
+          <Link to="/projects?new=1">
             <Button>
               <Plus className="h-4 w-4" />
               New project
@@ -139,7 +139,7 @@ export function DashboardPage() {
               Create a project to organize your research question, imported papers, notes, and
               future graph analyses.
             </p>
-            <Link to="/projects" className="mt-4">
+            <Link to="/projects?new=1" className="mt-4">
               <Button size="sm">
                 Create your first project
                 <ArrowRight className="h-3.5 w-3.5" />

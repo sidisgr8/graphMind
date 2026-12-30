@@ -1,12 +1,24 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, FileDown, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FileDown,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Field";
 import { api } from "@/services/api";
 import type { AnalysisItem } from "@/types/api";
+import { downloadBibTeX, formatAPA, formatBibTeX, formatIEEE } from "@/utils/citations";
 import { formatDate } from "@/utils/helpers";
 
 function AnalysisList({ title, items }: { title: string; items: AnalysisItem[] }) {
@@ -34,10 +46,32 @@ function AnalysisList({ title, items }: { title: string; items: AnalysisItem[] }
 export function PaperDetailPage() {
   const { paperId } = useParams<{ paperId: string }>();
   const queryClient = useQueryClient();
+  const pdfInputRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<"overview" | "analysis" | "chunks" | "notes">("overview");
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
   const [notePage, setNotePage] = useState("");
+  const [copiedCite, setCopiedCite] = useState<string | null>(null);
+
+  const uploadPdfMutation = useMutation({
+    mutationFn: (files: File[]) => api.library.uploadPdfs(files),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["paper-files", paperId] });
+      queryClient.invalidateQueries({ queryKey: ["paper-analysis", paperId] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+      if (pdfInputRef.current) pdfInputRef.current.value = "";
+    },
+  });
+
+  const handleCopyCite = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCite(label);
+      setTimeout(() => setCopiedCite((prev) => (prev === label ? null : prev)), 2000);
+    } catch {
+      // Clipboard blocked
+    }
+  };
 
   const { data: paper, isLoading, isError } = useQuery({
     queryKey: ["paper", paperId],
@@ -200,6 +234,69 @@ export function PaperDetailPage() {
               </Button>
             </a>
           )}
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) uploadPdfMutation.mutate([f]);
+            }}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={uploadPdfMutation.isPending}
+            onClick={() => pdfInputRef.current?.click()}
+          >
+            {uploadPdfMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Upload className="h-4 w-4" />
+            )}
+            Upload PDF
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-ink-subtle">
+            Cite:
+          </span>
+          {(
+            [
+              ["APA", formatAPA(paper)],
+              ["IEEE", formatIEEE(paper)],
+              ["BibTeX", formatBibTeX(paper)],
+            ] as const
+          ).map(([fmt, text]) => (
+            <button
+              key={fmt}
+              type="button"
+              onClick={() => handleCopyCite(fmt, text)}
+              className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:border-accent/50 hover:text-ink"
+            >
+              {copiedCite === fmt ? (
+                <>
+                  <Check className="h-3 w-3 text-teal" />
+                  Copied {fmt}
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  Copy {fmt}
+                </>
+              )}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => downloadBibTeX(paper)}
+            className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:border-accent/50 hover:text-ink"
+          >
+            <Download className="h-3 w-3" />
+            .bib
+          </button>
         </div>
       </div>
 

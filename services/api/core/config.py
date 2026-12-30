@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     semantic_scholar_api_url: str = "https://api.semanticscholar.org/graph/v1"
     semantic_scholar_api_key: str = ""
     arxiv_api_url: str = "https://export.arxiv.org/api/query"
-    discovery_timeout_seconds: float = 12.0
+    discovery_timeout_seconds: float = 18.0
     discovery_cache_ttl_seconds: int = 21600
 
     # Provider-independent LLM settings ("none" | "azure_openai" | "openai_compatible")

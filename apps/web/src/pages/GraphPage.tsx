@@ -47,6 +47,17 @@ const ALL_NODE_TYPES = [
   "Author",
 ];
 
+const NODE_TYPE_LABELS: Record<string, string> = {
+  Paper: "Paper",
+  Model: "Method / Concept",
+  Dataset: "Dataset / Target",
+  Metric: "Metric / Variable",
+  Topic: "Topic",
+  Finding: "Finding",
+  Limitation: "Limitation",
+  Author: "Author",
+};
+
 const CONCEPT_ORDER: Record<string, number> = {
   Model: 0,
   Dataset: 1,
@@ -553,7 +564,7 @@ export function GraphPage() {
               <Input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search concept, model, dataset, author, or paper…"
+                placeholder="Search paper, concept, molecule, instrument, or author…"
                 className="pl-9"
               />
             </div>
@@ -604,7 +615,7 @@ export function GraphPage() {
                   className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: palette.accent, opacity: muted ? 0.35 : 1 }}
                 />
-                {type}
+                {NODE_TYPE_LABELS[type] || type}
               </button>
             );
           })}

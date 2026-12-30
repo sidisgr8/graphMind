@@ -5,8 +5,10 @@ import {
   AlertCircle,
   Bookmark,
   BookOpen,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   ExternalLink,
   FileDown,
   Loader2,
@@ -18,12 +20,33 @@ import { Badge, Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { api, ApiError } from "@/services/api";
-import type { ChunkSearchHit, ReadingStatus } from "@/types/api";
+import { useAuthStore } from "@/store/authStore";
+import type { ChunkSearchHit, ReadingStatus, StoredPaper } from "@/types/api";
+import { formatAPA, formatBibTeX, formatIEEE } from "@/utils/citations";
 import { formatDate } from "@/utils/helpers";
 
 export function LibraryPage() {
   const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyCitation = async (paper: StoredPaper) => {
+    const style = user?.preferences?.citation_style || "apa";
+    const formatted =
+      style === "ieee"
+        ? formatIEEE(paper)
+        : style === "bibtex"
+          ? formatBibTeX(paper)
+          : formatAPA(paper);
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setCopiedId(paper.id);
+      setTimeout(() => setCopiedId((prev) => (prev === paper.id ? null : prev)), 2000);
+    } catch {
+      // Clipboard blocked
+    }
+  };
 
   const [search, setSearch] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -117,7 +140,7 @@ export function LibraryPage() {
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Research library</h1>
           <p className="mt-1 text-sm text-ink-muted">
             {data
-              ? `${data.total} imported paper${data.total === 1 ? "" : "s"} · Upload PDFs for extraction, chunking, and hybrid search.`
+              ? `${data.total} imported paper${data.total === 1 ? "" : "s"} · Search across abstracts and uploaded PDFs, track reading status, and export citations.`
               : "Your scholarly papers, uploaded PDFs, and notes."}
           </p>
         </div>
@@ -180,7 +203,7 @@ export function LibraryPage() {
           <Input
             value={chunkQuery}
             onChange={(e) => setChunkQuery(e.target.value)}
-            placeholder="Search passages inside your uploaded PDFs (hybrid BM25 + vector)…"
+            placeholder="Search passages across your imported abstracts and uploaded PDFs…"
           />
           <Button type="submit" variant="secondary" disabled={chunkSearchMutation.isPending}>
             Search passages
@@ -344,6 +367,19 @@ export function LibraryPage() {
                     <Bookmark
                       className={`h-3.5 w-3.5 ${entry.is_bookmarked ? "fill-current" : ""}`}
                     />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCitation(entry.paper)}
+                    className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:text-ink"
+                    title={`Copy ${(user?.preferences?.citation_style || "APA").toUpperCase()} citation`}
+                    aria-label="Copy citation"
+                  >
+                    {copiedId === entry.paper.id ? (
+                      <Check className="h-3.5 w-3.5 text-teal" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
                   </button>
                   {entry.paper.open_access_pdf_url && (
                     <a

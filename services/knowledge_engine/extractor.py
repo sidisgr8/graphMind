@@ -21,7 +21,15 @@ _ABSTRACT_MODELS_RE = re.compile(
     r"GPT-4o?|GPT-3\.5|LLaMA-?\d?|Llama-?\d?|Gemini(?:\s+[\d.]+)?|Claude|"
     r"BERT|RoBERTa|DeBERTa|T5|BART|BM25|DPR|ColBERT|RAG|Transformer|"
     r"Cross-Encoder|Bi-Encoder|GNN|Graph\s+Neural\s+Networks?|ResNet|ViT|"
-    r"Hypergraph|LLM|Large\s+Language\s+Models?)\b",
+    r"Hypergraph|LLM|Large\s+Language\s+Models?|"
+    # Cross-disciplinary scientific instruments, methods, targets & molecules
+    r"JWST|James\s+Webb(?:\s+Space\s+Telescope)?|HST|Hubble|TRAPPIST-\d[a-z]?|K2-18b|"
+    r"Proxima\s+b|transmission\s+spectroscopy|biosignature(?:s)?|false\s+positive(?:s)?|"
+    r"habitable\s+zone|M\s+dwarfs?|O2-O2|O2|CH4|CO2|H2O|O3|N2O|NH3|SO2|DMS|"
+    r"methane|ozone|oxygen|carbon\s+dioxide|water\s+vapor|"
+    r"PTAS|phase-targeted\s+auditory\s+stimulation|slow-wave\s+sleep|REM\s+sleep|"
+    r"sleep\s+spindles?|K-complexes?|hippocampus|hippocampal|memory\s+consolidation|"
+    r"CRISPR|Cas9|fMRI|EEG|MRI|PET|RCT|randomized\s+controlled\s+trial)\b",
     re.IGNORECASE,
 )
 _FINDING_KW = (
@@ -34,24 +42,39 @@ _FINDING_KW = (
     "higher accuracy",
     "maintain",
     "fewer tokens",
+    "boost",
+    "restores",
+    "enhances",
 )
 _LIMITATION_KW = (
     "limitation",
     "drawback",
-    "fail",
-    "failure",
-    "constraint",
-    "cost",
-    "latency",
-    "sensitive",
-    "hallucinat",
-    "noise",
+    "fails to",
+    "failure pattern",
+    "major challenge",
+    "faces two major challenges",
+    "remains controversial",
+    "unclear whether",
+    "little work has been done",
+    "cannot reliably",
+    "suffer from",
+    "struggles with",
+    "high latency",
+    "computational cost",
+    "sensitivity to",
     "bias",
-    "compression",
-    "loses",
-    "challenge",
-    "bottleneck",
+    "semantic compression",
+    "impairs",
+    "not episodic memory",
 )
+
+
+def _clip_word_boundary(text: str, max_len: int = 138) -> str:
+    clean = re.sub(r"\s+", " ", text.strip())
+    if len(clean) <= max_len:
+        return clean
+    clipped = clean[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{clipped}…" if clipped else f"{clean[:max_len]}…"
 
 
 def _norm_model_label(raw: str) -> str:
@@ -82,6 +105,40 @@ def _norm_model_label(raw: str) -> str:
         "t5": "T5",
         "vit": "ViT",
         "resnet": "ResNet",
+        "jwst": "JWST",
+        "james webb": "JWST",
+        "james webb space telescope": "JWST",
+        "hst": "Hubble (HST)",
+        "hubble": "Hubble (HST)",
+        "biosignature": "Biosignatures",
+        "biosignatures": "Biosignatures",
+        "false positive": "False positives",
+        "false positives": "False positives",
+        "oxygen": "O₂ (Oxygen)",
+        "o2": "O₂ (Oxygen)",
+        "o2-o2": "O₂–O₂ dimer",
+        "methane": "CH₄ (Methane)",
+        "ch4": "CH₄ (Methane)",
+        "carbon dioxide": "CO₂",
+        "co2": "CO₂",
+        "water vapor": "H₂O",
+        "h2o": "H₂O",
+        "ozone": "O₃ (Ozone)",
+        "o3": "O₃ (Ozone)",
+        "n2o": "N₂O",
+        "nh3": "NH₃",
+        "so2": "SO₂",
+        "dms": "DMS",
+        "m dwarf": "M dwarfs",
+        "m dwarfs": "M dwarfs",
+        "ptas": "PTAS",
+        "phase-targeted auditory stimulation": "PTAS",
+        "hippocampal": "Hippocampus",
+        "hippocampus": "Hippocampus",
+        "sleep spindle": "Sleep spindles",
+        "sleep spindles": "Sleep spindles",
+        "k-complex": "K-complexes",
+        "k-complexes": "K-complexes",
     }
     return canonical_map.get(low, cleaned)
 
@@ -185,7 +242,7 @@ def _extract_from_abstract(
                     ExtractedNode(
                         node_type="Limitation",
                         canonical_key=lkey,
-                        label=sent[:110],
+                        label=_clip_word_boundary(sent, 138),
                         paper_id=paper.id,
                         properties={"full_statement": sent},
                     )
@@ -210,7 +267,7 @@ def _extract_from_abstract(
                     ExtractedNode(
                         node_type="Finding",
                         canonical_key=fkey,
-                        label=sent[:110],
+                        label=_clip_word_boundary(sent, 138),
                         paper_id=paper.id,
                         properties={"full_statement": sent},
                     )
@@ -406,7 +463,7 @@ def extract_paper_graph(
                     ExtractedNode(
                         node_type="Finding",
                         canonical_key=fkey,
-                        label=finding.statement[:110],
+                        label=_clip_word_boundary(finding.statement, 138),
                         paper_id=paper.id,
                         properties={"full_statement": finding.statement, "page": finding.page_ref},
                     )
@@ -432,7 +489,7 @@ def extract_paper_graph(
                     ExtractedNode(
                         node_type="Limitation",
                         canonical_key=lkey,
-                        label=lim.statement[:110],
+                        label=_clip_word_boundary(lim.statement, 138),
                         paper_id=paper.id,
                         properties={"full_statement": lim.statement, "page": lim.page_ref},
                     )

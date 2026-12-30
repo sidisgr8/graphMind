@@ -125,6 +125,7 @@ def rank_papers(papers: list[DiscoveredPaper], filters: SearchFilters) -> list[D
     ]
     raw_bm25 = _bm25_scores(query_tokens, corpus)
     max_bm25 = max(raw_bm25) if raw_bm25 else 0.0
+    max_log_cites = max((math.log1p(max(0, p.citation_count or 0)) for p in filtered), default=0.0)
     current_year = datetime.now(UTC).year
 
     for paper, bm25 in zip(filtered, raw_bm25, strict=True):
@@ -139,31 +140,44 @@ def rank_papers(papers: list[DiscoveredPaper], filters: SearchFilters) -> list[D
 
         if paper.publication_year is not None:
             age = max(0, current_year - paper.publication_year)
-            recency = math.exp(-age / 8.0)  # gentle decay with ~8y time constant
+            recency = math.exp(-age / 10.0)
         else:
             recency = 0.2
+
+        cite_norm = (
+            math.log1p(max(0, paper.citation_count or 0)) / max_log_cites
+            if max_log_cites > 0 and paper.citation_count is not None
+            else 0.0
+        )
 
         has_abstract_bonus = 0.05 if paper.abstract else 0.0
         combined = min(
             1.0,
-            0.55 * norm_bm25 + 0.30 * title_match + 0.10 * recency + has_abstract_bonus,
+            0.48 * norm_bm25
+            + 0.27 * title_match
+            + 0.12 * cite_norm
+            + 0.08 * recency
+            + has_abstract_bonus,
         )
 
         reasons: list[str] = []
         if title_match >= 0.5:
-            reasons.append("Strong title term match")
+            reasons.append("Strong title match")
         elif title_match >= 0.2:
             reasons.append("Partial title match")
         if norm_bm25 >= 0.7:
-            reasons.append("High BM25 abstract/topic relevance")
+            reasons.append("Strong abstract & topic match")
         elif norm_bm25 >= 0.35:
-            reasons.append("Moderate lexical match")
+            reasons.append("Relevant abstract match")
+        if paper.citation_count and paper.citation_count >= 50:
+            reasons.append("Highly cited paper")
         if paper.publication_year and current_year - paper.publication_year <= 2:
             reasons.append("Recent publication")
         if len(paper.sources) > 1:
             reasons.append(f"Confirmed across {len(paper.sources)} providers")
-        if paper.is_open_access and paper.open_access_pdf_url:
-            reasons.append("Open-access PDF available")
+        pdf_url = (paper.open_access_pdf_url or "").lower()
+        if paper.is_open_access and (".pdf" in pdf_url or "arxiv.org/pdf" in pdf_url):
+            reasons.append("Direct PDF available")
         if not reasons:
             reasons.append("Matched scholarly index query")
 

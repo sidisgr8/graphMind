@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FolderKanban, Plus, Search, X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,9 +20,10 @@ const projectSchema = z.object({
 
 export function ProjectsPage() {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(() => searchParams.get("new") === "1");
   const [createError, setCreateError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -91,7 +92,7 @@ export function ProjectsPage() {
                 <Label htmlFor="proj-title">Title</Label>
                 <Input
                   id="proj-title"
-                  placeholder="e.g., Hallucination Mitigation in RAG"
+                  placeholder="e.g., Atmospheric Biosignatures on Exoplanets"
                   {...form.register("title")}
                 />
                 {form.formState.errors.title && (
@@ -102,7 +103,7 @@ export function ProjectsPage() {
                 <Label htmlFor="proj-domain">Domain (optional)</Label>
                 <Input
                   id="proj-domain"
-                  placeholder="e.g., Information Retrieval"
+                  placeholder="e.g., Astrophysics, Neuroscience, Climate Science, CS"
                   {...form.register("domain")}
                 />
               </div>
@@ -111,7 +112,7 @@ export function ProjectsPage() {
               <Label htmlFor="proj-rq">Research question (optional)</Label>
               <Textarea
                 id="proj-rq"
-                placeholder="Which retrieval strategies minimize unsupported claims under limited compute?"
+                placeholder="What specific question are you investigating across these papers?"
                 {...form.register("research_question")}
               />
             </div>

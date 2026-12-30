@@ -340,8 +340,8 @@ export function ProjectDetailPage() {
               : "Drag & drop PDFs here, or click to upload into this project"}
           </p>
           <p className="mt-0.5 text-[11px] text-ink-subtle">
-            PDFs are validated, stored privately, extracted with PyMuPDF, indexed, and linked in
-            your Knowledge Graph.
+            PDFs are validated, stored privately, parsed for text &amp; tables, searchable, and
+            linked inside your Knowledge Graph.
           </p>
         </div>
 

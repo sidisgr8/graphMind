@@ -155,8 +155,8 @@ export function DiscoverPage() {
         </p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Discover papers</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Query OpenAlex, Semantic Scholar, and arXiv in parallel with deduplication and
-          explainable BM25 relevance ranking.
+          Search OpenAlex, Semantic Scholar, and arXiv in parallel with automatic deduplication and
+          relevance ranking.
         </p>
       </div>
 
@@ -168,7 +168,7 @@ export function DiscoverPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="e.g., Retrieval-Augmented Generation for reducing hallucinations in LLMs"
+                placeholder="e.g., exoplanet atmospheric biosignatures, sleep consolidation, or cool roofs"
                 className="pl-9"
               />
             </div>
@@ -218,7 +218,7 @@ export function DiscoverPage() {
                 <Label htmlFor="disc-author">Author contains</Label>
                 <Input
                   id="disc-author"
-                  placeholder="e.g., Lewis"
+                  placeholder="e.g., Meadows, Walker"
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                 />
@@ -227,7 +227,7 @@ export function DiscoverPage() {
                 <Label htmlFor="disc-venue">Venue contains</Label>
                 <Input
                   id="disc-venue"
-                  placeholder="e.g., NeurIPS"
+                  placeholder="e.g., Nature, Astrophysical Journal"
                   value={venue}
                   onChange={(e) => setVenue(e.target.value)}
                 />
