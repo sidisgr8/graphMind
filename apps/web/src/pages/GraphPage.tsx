@@ -16,14 +16,19 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  ArrowDownToLine,
+  ArrowRightFromLine,
   Check,
+  CircleDot,
   Eye,
   GitFork,
   LayoutGrid,
   Link2,
   Loader2,
+  Map as MapIcon,
   Maximize2,
   Minimize2,
+  Network,
   PanelRight,
   Pencil,
   Plus,
@@ -42,6 +47,16 @@ import {
   NODE_PALETTE,
   type GraphEntityFlowNode,
 } from "@/components/graph/GraphEntityNode";
+import {
+  buildSizeMap,
+  computeGraphLayout,
+  hasAnyOverlap,
+  pickEdgeHandles,
+  readFullText,
+  resolveOverlaps,
+  type GraphLayoutMode,
+  type PosMap,
+} from "@/components/graph/graphLayouts";
 import { ApiError, api } from "@/services/api";
 import type { GraphEdgeDTO, GraphNodeDTO, SubgraphResponse } from "@/types/api";
 
@@ -69,16 +84,6 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   Author: "Author",
 };
 
-const CONCEPT_ORDER: Record<string, number> = {
-  Model: 0,
-  Dataset: 1,
-  Metric: 2,
-  Topic: 3,
-  Finding: 4,
-  Limitation: 5,
-  Author: 6,
-};
-
 const RELATION_OPTIONS = [
   { value: "USES_METHOD", label: "Uses method" },
   { value: "EVALUATED_ON", label: "Evaluated on" },
@@ -98,26 +103,36 @@ const RELATION_LABELS: Record<string, string> = Object.fromEntries(
   RELATION_OPTIONS.map((r) => [r.value, r.label])
 );
 
-const nodeTypes = { entity: GraphEntityNode };
+const LAYOUT_OPTIONS: Array<{
+  mode: GraphLayoutMode;
+  label: string;
+  title: string;
+  icon: typeof ArrowDownToLine;
+}> = [
+  { mode: "hierarchy", label: "Tree", title: "Top-to-bottom hierarchy", icon: ArrowDownToLine },
+  { mode: "horizontal", label: "Flow", title: "Left-to-right swimlanes", icon: ArrowRightFromLine },
+  { mode: "radial", label: "Radial", title: "Mind-map orbital rings", icon: CircleDot },
+  { mode: "force", label: "Network", title: "Organic spring clusters", icon: Network },
+];
 
-type PosMap = Record<string, { x: number; y: number }>;
+const LAYOUT_STORAGE_KEY = "gm_graph_layout_mode";
+
+function loadInitialLayout(): GraphLayoutMode {
+  try {
+    const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (saved === "hierarchy" || saved === "horizontal" || saved === "radial" || saved === "force") {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return "hierarchy";
+}
+
+const nodeTypes = { entity: GraphEntityNode };
 
 function formatRelation(rel: string): string {
   return RELATION_LABELS[rel] || rel.replaceAll("_", " ").toLowerCase();
-}
-
-function estimateNodeHeight(n: GraphNodeDTO): number {
-  const textLen = n.label.length;
-  if (n.node_type === "Paper") {
-    const lines = Math.max(2, Math.ceil(textLen / 34));
-    return 44 + lines * 19;
-  }
-  if (n.node_type === "Finding" || n.node_type === "Limitation") {
-    const lines = Math.max(3, Math.ceil(textLen / 38));
-    return 56 + lines * 18;
-  }
-  const lines = Math.max(1, Math.ceil(textLen / 24));
-  return 40 + lines * 18;
 }
 
 function readSavedPos(node: GraphNodeDTO): { x: number; y: number } | null {
@@ -135,138 +150,6 @@ function readSavedWidth(node: GraphNodeDTO): number | undefined {
     return Math.round(w);
   }
   return undefined;
-}
-
-function readFullText(node: GraphNodeDTO): string | undefined {
-  if (typeof node.properties?.full_title === "string" && node.properties.full_title.trim()) {
-    return node.properties.full_title.trim();
-  }
-  if (
-    typeof node.properties?.full_statement === "string" &&
-    node.properties.full_statement.trim()
-  ) {
-    return node.properties.full_statement.trim();
-  }
-  return undefined;
-}
-
-function computeAutoLayout(subgraph: SubgraphResponse): PosMap {
-  const nodeMap = new Map(subgraph.nodes.map((n) => [n.id, n]));
-  const papers = subgraph.nodes
-    .filter((n) => n.node_type === "Paper")
-    .sort((a, b) => (b.year || 0) - (a.year || 0) || a.label.localeCompare(b.label));
-  const paperIds = new Set(papers.map((p) => p.id));
-
-  const connectedPapers = new Map<string, Set<string>>();
-  for (const n of subgraph.nodes) connectedPapers.set(n.id, new Set());
-  for (const e of subgraph.edges) {
-    if (!nodeMap.has(e.source_node_id) || !nodeMap.has(e.target_node_id)) continue;
-    if (paperIds.has(e.source_node_id) && !paperIds.has(e.target_node_id)) {
-      connectedPapers.get(e.target_node_id)?.add(e.source_node_id);
-    }
-    if (paperIds.has(e.target_node_id) && !paperIds.has(e.source_node_id)) {
-      connectedPapers.get(e.source_node_id)?.add(e.target_node_id);
-    }
-  }
-
-  const sharedBridges: GraphNodeDTO[] = [];
-  const childrenByPaper = new Map<string, GraphNodeDTO[]>();
-  const orphans: GraphNodeDTO[] = [];
-  for (const p of papers) childrenByPaper.set(p.id, []);
-
-  for (const n of subgraph.nodes) {
-    if (n.node_type === "Paper") continue;
-    const pset = connectedPapers.get(n.id) || new Set();
-    if (pset.size >= 2) sharedBridges.push(n);
-    else if (pset.size === 1) childrenByPaper.get(Array.from(pset)[0])?.push(n);
-    else orphans.push(n);
-  }
-
-  const sortConcepts = (a: GraphNodeDTO, b: GraphNodeDTO) =>
-    (CONCEPT_ORDER[a.node_type] ?? 9) - (CONCEPT_ORDER[b.node_type] ?? 9) ||
-    a.label.localeCompare(b.label);
-  sharedBridges.sort(sortConcepts);
-  for (const list of childrenByPaper.values()) list.sort(sortConcepts);
-  orphans.sort(sortConcepts);
-
-  const positions: PosMap = {};
-
-  const bridgeCols = Math.min(4, Math.max(1, sharedBridges.length));
-  const bridgeGapX = 244;
-  const bridgeGapY = 96;
-  const bridgeRows = Math.ceil(sharedBridges.length / bridgeCols);
-  sharedBridges.forEach((n, idx) => {
-    const row = Math.floor(idx / bridgeCols);
-    const col = idx % bridgeCols;
-    const rowCount =
-      row === bridgeRows - 1 ? sharedBridges.length - row * bridgeCols : bridgeCols;
-    const rowWidth = (rowCount - 1) * bridgeGapX + 200;
-    positions[n.id] = { x: -rowWidth / 2 + col * bridgeGapX, y: row * bridgeGapY };
-  });
-
-  const paperBaseY = sharedBridges.length > 0 ? bridgeRows * bridgeGapY + 104 : 0;
-  const paperPerRow = Math.min(3, Math.max(1, papers.length));
-  const columnWidth = 516;
-  const paperCardWidth = 292;
-  const numPaperRows = Math.ceil(papers.length / paperPerRow);
-
-  let currentRowY = paperBaseY;
-  for (let pr = 0; pr < numPaperRows; pr++) {
-    const rowPapers = papers.slice(pr * paperPerRow, (pr + 1) * paperPerRow);
-    const totalRowW = (rowPapers.length - 1) * columnWidth + paperCardWidth;
-    const startX = -totalRowW / 2;
-    let maxChildBottom = currentRowY + 160;
-
-    rowPapers.forEach((paper, colIdx) => {
-      const px = startX + colIdx * columnWidth;
-      positions[paper.id] = { x: px, y: currentRowY };
-
-      const children = childrenByPaper.get(paper.id) || [];
-      const compactChildren = children.filter(
-        (c) => c.node_type !== "Finding" && c.node_type !== "Limitation"
-      );
-      const wideChildren = children.filter(
-        (c) => c.node_type === "Finding" || c.node_type === "Limitation"
-      );
-
-      let cy = currentRowY + estimateNodeHeight(paper) + 46;
-      const subGapX = 228;
-      const center = px + paperCardWidth / 2;
-      for (let i = 0; i < compactChildren.length; i += 2) {
-        const pair = compactChildren.slice(i, i + 2);
-        if (pair.length === 1) {
-          positions[pair[0].id] = { x: center - 104, y: cy };
-          cy += estimateNodeHeight(pair[0]) + 20;
-        } else {
-          positions[pair[0].id] = { x: center - subGapX / 2 - 104, y: cy };
-          positions[pair[1].id] = { x: center + subGapX / 2 - 104, y: cy };
-          cy += Math.max(estimateNodeHeight(pair[0]), estimateNodeHeight(pair[1])) + 20;
-        }
-      }
-      for (const wc of wideChildren) {
-        positions[wc.id] = { x: center - 134, y: cy };
-        cy += estimateNodeHeight(wc) + 22;
-      }
-      if (cy > maxChildBottom) maxChildBottom = cy;
-    });
-
-    currentRowY = maxChildBottom + 78;
-  }
-
-  if (orphans.length > 0) {
-    const oCols = Math.min(4, Math.max(1, orphans.length));
-    const oGapX = 244;
-    const oRows = Math.ceil(orphans.length / oCols);
-    orphans.forEach((n, idx) => {
-      const row = Math.floor(idx / oCols);
-      const col = idx % oCols;
-      const rowCount = row === oRows - 1 ? orphans.length - row * oCols : oCols;
-      const rowWidth = (rowCount - 1) * oGapX + 200;
-      positions[n.id] = { x: -rowWidth / 2 + col * oGapX, y: currentRowY + row * 98 };
-    });
-  }
-
-  return positions;
 }
 
 export function GraphPage() {
@@ -288,6 +171,8 @@ export function GraphPage() {
   const [focusedSubgraph, setFocusedSubgraph] = useState<SubgraphResponse | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showInspector, setShowInspector] = useState(true);
+  const [showMiniMap, setShowMiniMap] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<GraphLayoutMode>(loadInitialLayout);
 
   // Interactive movement, resizing & editing state
   const [positions, setPositions] = useState<PosMap>({});
@@ -371,22 +256,50 @@ export function GraphPage() {
   const selectedNode = selectedNodeId ? nodeById.get(selectedNodeId) || null : null;
   const selectedEdge = selectedEdgeId ? edgeById.get(selectedEdgeId) || null : null;
 
-  // Hydrate node positions: honor saved backend coordinates first, fill missing with smart layout
+  // Helper: read live React Flow measured sizes when nodes are already mounted
+  const getMeasuredSizes = useCallback((): Record<string, { w: number; h: number }> => {
+    const out: Record<string, { w: number; h: number }> = {};
+    const liveNodes = flowRef.current?.getNodes() || [];
+    for (const ln of liveNodes) {
+      if (ln.measured?.width && ln.measured?.height) {
+        out[ln.id] = { w: ln.measured.width, h: ln.measured.height };
+      }
+    }
+    return out;
+  }, []);
+
+  // Hydrate node positions: honor clean saved coordinates; automatically de-overlap stale layouts
   useEffect(() => {
     if (!activeData.nodes.length) {
       setPositions({});
       return;
     }
-    const auto = computeAutoLayout(activeData);
+    const nextWidths: Record<string, number> = {};
+    for (const n of activeData.nodes) {
+      const savedW = readSavedWidth(n);
+      if (savedW !== undefined) nextWidths[n.id] = savedW;
+    }
+    const sizes = buildSizeMap(activeData.nodes, { ...nextWidths, ...widths }, expandedIds);
+    const auto = computeGraphLayout(layoutMode, activeData, sizes);
+
     setPositions((prev) => {
-      const next: PosMap = {};
+      const merged: PosMap = {};
+      let missingCount = 0;
       for (const n of activeData.nodes) {
         const saved = readSavedPos(n);
-        if (saved) next[n.id] = saved;
-        else if (prev[n.id]) next[n.id] = prev[n.id];
-        else next[n.id] = auto[n.id] || { x: 0, y: 0 };
+        if (saved) merged[n.id] = saved;
+        else if (prev[n.id]) merged[n.id] = prev[n.id];
+        else {
+          merged[n.id] = auto[n.id] || { x: 0, y: 0 };
+          missingCount += 1;
+        }
       }
-      return next;
+      // Guarantee zero overlapping cards even if older saved coordinates collide with full titles
+      if (missingCount === activeData.nodes.length) return auto;
+      if (hasAnyOverlap(activeData.nodes, merged, sizes, 14, 14)) {
+        return resolveOverlaps(activeData.nodes, merged, sizes, 34, 28);
+      }
+      return merged;
     });
     setWidths((prev) => {
       const next: Record<string, number> = { ...prev };
@@ -396,6 +309,7 @@ export function GraphPage() {
       }
       return next;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeData]);
 
   // Sync edit form whenever user switches selected node/edge
@@ -475,14 +389,24 @@ export function GraphPage() {
     }
   }, []);
 
-  const handleToggleExpand = useCallback((id: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const handleToggleExpand = useCallback(
+    (id: string) => {
+      setExpandedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        // Push neighboring cards smoothly out of the way when expanding long text
+        const sizes = buildSizeMap(activeData.nodes, widths, next, getMeasuredSizes());
+        setPositions((curPos) =>
+          hasAnyOverlap(activeData.nodes, curPos, sizes, 14, 14)
+            ? resolveOverlaps(activeData.nodes, curPos, sizes, 34, 28)
+            : curPos
+        );
+        return next;
+      });
+    },
+    [activeData.nodes, widths, getMeasuredSizes]
+  );
 
   const handleResizePreview = useCallback((id: string, width: number) => {
     const clamped = Math.max(180, Math.min(560, Math.round(width)));
@@ -492,7 +416,16 @@ export function GraphPage() {
   const handleResizeEnd = useCallback(
     async (id: string, width: number) => {
       const clamped = Math.max(180, Math.min(560, Math.round(width)));
-      setWidths((prev) => ({ ...prev, [id]: clamped }));
+      const nextWidths = { ...widths, [id]: clamped };
+      setWidths(nextWidths);
+      // Prevent widened card from covering adjacent nodes
+      const sizes = buildSizeMap(activeData.nodes, nextWidths, expandedIds, getMeasuredSizes());
+      setPositions((curPos) => {
+        if (!hasAnyOverlap(activeData.nodes, curPos, sizes, 16, 16)) return curPos;
+        const fixed = resolveOverlaps(activeData.nodes, curPos, sizes, 34, 28);
+        queuePositionSave(fixed);
+        return fixed;
+      });
       setSaveState("saving");
       try {
         await api.graph.updateNode(id, { w: clamped });
@@ -503,7 +436,7 @@ export function GraphPage() {
         showError(err, "Failed to save card width.");
       }
     },
-    [showError]
+    [activeData.nodes, expandedIds, getMeasuredSizes, queuePositionSave, showError, widths]
   );
 
   const handleUndo = useCallback(() => {
@@ -671,24 +604,45 @@ export function GraphPage() {
     onError: (err) => showError(err, "Could not delete connection."),
   });
 
-  const handleAutoArrange = useCallback(async () => {
-    setUndoStack((prev) => [...prev.slice(-19), { ...positions }]);
-    const fresh = computeAutoLayout(activeData);
-    setPositions(fresh);
-    setSaveState("saving");
-    try {
-      await api.graph.resetPositions(projectId || null);
-      setSaveState("saved");
-      setTimeout(() => setSaveState((s) => (s === "saved" ? "idle" : s)), 1800);
-      void queryClient.invalidateQueries({ queryKey: ["graph"] });
-    } catch (err) {
-      setSaveState("error");
-      showError(err, "Could not reset layout.");
-    }
-    setTimeout(() => {
-      flowRef.current?.fitView({ padding: 0.14, maxZoom: 1, duration: 300 });
-    }, 50);
-  }, [activeData, positions, projectId, queryClient, showError]);
+  const applyLayoutMode = useCallback(
+    (mode: GraphLayoutMode, persistReset = false) => {
+      setLayoutMode(mode);
+      try {
+        localStorage.setItem(LAYOUT_STORAGE_KEY, mode);
+      } catch {
+        // ignore storage errors
+      }
+      if (!activeData.nodes.length) return;
+      setUndoStack((prev) => [...prev.slice(-19), { ...positions }]);
+      const sizes = buildSizeMap(activeData.nodes, widths, expandedIds, getMeasuredSizes());
+      const fresh = computeGraphLayout(mode, activeData, sizes);
+      setPositions(fresh);
+      if (persistReset) {
+        setSaveState("saving");
+        api.graph
+          .resetPositions(projectId || null)
+          .then(() => {
+            setSaveState("saved");
+            setTimeout(() => setSaveState((s) => (s === "saved" ? "idle" : s)), 1800);
+            void queryClient.invalidateQueries({ queryKey: ["graph"] });
+          })
+          .catch((err) => {
+            setSaveState("error");
+            showError(err, "Could not reset layout.");
+          });
+      } else {
+        queuePositionSave(fresh);
+      }
+      setTimeout(() => {
+        flowRef.current?.fitView({ padding: 0.14, maxZoom: 1, duration: 360 });
+      }, 60);
+    },
+    [activeData, expandedIds, getMeasuredSizes, positions, projectId, queryClient, queuePositionSave, showError, widths]
+  );
+
+  const handleAutoArrange = useCallback(() => {
+    applyLayoutMode(layoutMode, layoutMode === "hierarchy");
+  }, [applyLayoutMode, layoutMode]);
 
   // Derived visual nodes & edges for React Flow
   const { rfNodes, rfEdges, sharedBridgeCount, customCount } = useMemo(() => {
@@ -730,7 +684,12 @@ export function GraphPage() {
       activeNodeSet.add(edge.target_node_id);
     }
     const hasSelection = activeNodeSet.size > 0 && !connectMode;
-    const auto = computeAutoLayout(activeData);
+    const sizeMap = buildSizeMap(activeData.nodes, widths, expandedIds);
+    const auto = computeGraphLayout(layoutMode, activeData, sizeMap);
+    const renderPos: PosMap = {};
+    for (const n of activeData.nodes) {
+      renderPos[n.id] = positions[n.id] || readSavedPos(n) || auto[n.id] || { x: 0, y: 0 };
+    }
     let bridges = 0;
     let custom = 0;
 
@@ -747,7 +706,7 @@ export function GraphPage() {
         type: "entity",
         draggable: !connectMode,
         selectable: true,
-        position: positions[n.id] || readSavedPos(n) || auto[n.id] || { x: 0, y: 0 },
+        position: renderPos[n.id],
         data: {
           label: n.label,
           fullText: readFullText(n),
@@ -793,13 +752,20 @@ export function GraphPage() {
 
         const source = isBridgeEdge ? e.target_node_id : e.source_node_id;
         const target = isBridgeEdge ? e.source_node_id : e.target_node_id;
+        const { sourceHandle, targetHandle } = pickEdgeHandles(
+          layoutMode,
+          source,
+          target,
+          renderPos,
+          sizeMap
+        );
 
         return {
           id: e.id,
           source,
           target,
-          sourceHandle: "bottom",
-          targetHandle: "top",
+          sourceHandle,
+          targetHandle,
           type: "default",
           interactionWidth: 22,
           animated: isSelected,
@@ -826,6 +792,7 @@ export function GraphPage() {
     positions,
     widths,
     expandedIds,
+    layoutMode,
     selectedNodeId,
     selectedEdgeId,
     hoveredEdgeId,
@@ -1338,10 +1305,51 @@ export function GraphPage() {
                       type="button"
                       onClick={() => void handleAutoArrange()}
                       className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-ink-muted transition-colors hover:bg-paper hover:text-ink"
-                      title="Auto-arrange nodes cleanly (keeps custom edits)"
+                      title="Re-run current layout with zero overlaps"
                     >
                       <LayoutGrid className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Arrange</span>
+                    </button>
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    <div
+                      className="inline-flex items-center gap-0.5 rounded-md bg-paper p-0.5"
+                      role="group"
+                      aria-label="Graph layout"
+                    >
+                      {LAYOUT_OPTIONS.map(({ mode, label, title, icon: Icon }) => {
+                        const active = layoutMode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => applyLayoutMode(mode)}
+                            title={title}
+                            aria-pressed={active}
+                            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-all ${
+                              active
+                                ? "bg-accent text-white shadow-sm"
+                                : "text-ink-muted hover:bg-surface hover:text-ink"
+                            }`}
+                          >
+                            <Icon className="h-3 w-3" />
+                            <span className="hidden md:inline">{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    <button
+                      type="button"
+                      onClick={() => setShowMiniMap((v) => !v)}
+                      title={showMiniMap ? "Hide overview minimap" : "Show overview minimap"}
+                      aria-pressed={showMiniMap}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors ${
+                        showMiniMap
+                          ? "bg-accent-soft text-accent"
+                          : "text-ink-muted hover:bg-paper hover:text-ink"
+                      }`}
+                    >
+                      <MapIcon className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
@@ -1494,21 +1502,22 @@ export function GraphPage() {
                     boxShadow: "0 2px 8px rgba(19,24,32,0.06)",
                   }}
                 />
-                <MiniMap
-                  pannable
-                  zoomable
-                  className="hidden sm:block"
-                  maskColor="rgba(250,249,247,0.72)"
-                  nodeColor={(n) =>
-                    NODE_PALETTE[(n.data as { nodeType?: string })?.nodeType || "Topic"]?.accent ||
-                    "#64748B"
-                  }
-                  style={{
-                    backgroundColor: "#FFFFFF",
-                    border: "1px solid #E4E2DC",
-                    borderRadius: 8,
-                  }}
-                />
+                {showMiniMap && (
+                  <MiniMap
+                    pannable
+                    zoomable
+                    maskColor="rgba(250,249,247,0.72)"
+                    nodeColor={(n) =>
+                      NODE_PALETTE[(n.data as { nodeType?: string })?.nodeType || "Topic"]?.accent ||
+                      "#64748B"
+                    }
+                    style={{
+                      backgroundColor: "#FFFFFF",
+                      border: "1px solid #E4E2DC",
+                      borderRadius: 8,
+                    }}
+                  />
+                )}
               </ReactFlow>
             )}
           </Card>
