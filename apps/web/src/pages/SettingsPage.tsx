@@ -91,7 +91,7 @@ export function SettingsPage() {
       </div>
 
       <Card className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif text-lg font-medium text-ink">Researcher profile</h2>
           <Badge tone={user?.is_email_verified ? "teal" : "amber"}>
             {user?.is_email_verified ? "Email verified" : "Verification pending"}

@@ -1141,7 +1141,7 @@ export function GraphPage() {
             className={
               isFullscreen
                 ? "relative h-full min-w-0 flex-1 overflow-hidden rounded-none border-0 bg-paper"
-                : "relative h-[620px] overflow-hidden border-line bg-paper lg:col-span-8 xl:col-span-9"
+                : "relative h-[430px] overflow-hidden border-line bg-paper sm:h-[580px] lg:col-span-8 lg:h-[620px] xl:col-span-9"
             }
           >
             {isLoading ? (
@@ -1527,8 +1527,8 @@ export function GraphPage() {
             <Card
               className={
                 isFullscreen
-                  ? "flex h-full w-[356px] max-w-[92vw] shrink-0 flex-col overflow-hidden rounded-none border-0 border-l border-line bg-surface p-4 shadow-xl"
-                  : "flex max-h-[620px] flex-col overflow-hidden p-4 lg:col-span-4 xl:col-span-3"
+                  ? "fixed inset-y-0 right-0 z-20 flex h-full w-[356px] max-w-[92vw] shrink-0 flex-col overflow-hidden rounded-none border-0 border-l border-line bg-surface p-4 shadow-xl lg:static lg:z-auto"
+                  : "flex max-h-[480px] flex-col overflow-hidden p-4 lg:col-span-4 lg:max-h-[620px] xl:col-span-3"
               }
             >
               <div className="flex items-center justify-between border-b border-line pb-2.5">

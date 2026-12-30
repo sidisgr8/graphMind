@@ -260,7 +260,7 @@ export function ChatPage() {
           <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
             Conversations
           </p>
-          <div className="space-y-1 max-h-[520px] overflow-y-auto">
+          <div className="max-h-[190px] space-y-1 overflow-y-auto lg:max-h-[520px]">
             {(sessions || []).length === 0 ? (
               <p className="px-2 py-4 text-xs text-ink-subtle">No conversations yet.</p>
             ) : (
@@ -294,7 +294,7 @@ export function ChatPage() {
           </div>
         </Card>
 
-        <Card className="flex min-h-[560px] flex-col lg:col-span-3">
+        <Card className="flex min-h-[460px] flex-col sm:min-h-[560px] lg:col-span-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-paper/60 px-4 py-2.5 text-xs">
             <div className="inline-flex min-w-0 items-center gap-1.5">
               <span className="shrink-0 text-ink-subtle">Scope:</span>

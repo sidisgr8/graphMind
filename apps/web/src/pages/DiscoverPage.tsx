@@ -170,34 +170,42 @@ export function DiscoverPage() {
 
       <Card className="p-5">
         <form onSubmit={handleSearch} className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-3">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-subtle" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="e.g., exoplanet atmospheric biosignatures, sleep consolidation, or cool roofs"
+                placeholder="e.g., exoplanet biosignatures, sleep memory, or cool roofs"
                 className="pl-9"
               />
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setShowFilters((v) => !v)}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              Filters
-            </Button>
-            <Button type="submit" data-tour="discover-search" disabled={searchMutation.isPending}>
-              {searchMutation.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Searching…
-                </>
-              ) : (
-                "Search literature"
-              )}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                className="shrink-0"
+                onClick={() => setShowFilters((v) => !v)}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters
+              </Button>
+              <Button
+                type="submit"
+                data-tour="discover-search"
+                className="flex-1 sm:flex-none"
+                disabled={searchMutation.isPending}
+              >
+                {searchMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Searching…
+                  </>
+                ) : (
+                  "Search literature"
+                )}
+              </Button>
+            </div>
           </div>
 
           {showFilters && (

@@ -269,7 +269,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="gm-page-enter flex flex-1 items-center justify-center px-6 py-10 sm:px-10">
+        <main className="gm-page-enter flex flex-1 items-center justify-center px-4 py-8 sm:px-10 sm:py-10">
           <div className="flex w-full max-w-md flex-col items-center">
             {children}
             <p className="mt-6 text-center text-[11px] text-ink-subtle">

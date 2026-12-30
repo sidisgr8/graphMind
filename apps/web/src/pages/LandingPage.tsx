@@ -13,6 +13,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import {
+  LandingDemoGraph,
+  type DemoGraphEdge,
+  type DemoGraphNode,
+  type DemoLayout,
+} from "@/components/LandingDemoGraph";
 import { Reveal, ScrollProgressBar, SpotlightCard } from "@/components/Motion";
 import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/store/authStore";
@@ -39,29 +45,41 @@ const MARQUEE_ITEMS = [
   "APA · IEEE · BibTeX",
 ];
 
-interface DemoNode {
-  id: string;
-  type: "Paper" | "Concept" | "Limitation";
-  title: string;
-  sub: string;
-  x: string;
-  y: string;
-  width: string;
-  focal?: boolean;
-  note: string;
-  citation?: "S1" | "S2";
-}
-
-interface DemoEdge {
-  d: string;
-  from: string;
-  to: string;
-  label: string;
-  lx: number;
-  ly: number;
-  lw: number;
-  warn?: boolean;
-}
+const SHARED_POS: Record<
+  "p1" | "p2" | "c0" | "c1" | "c2" | "l1",
+  Record<DemoLayout, { cx: number; cy: number; w: number; h: number }>
+> = {
+  p1: {
+    tree: { cx: 215, cy: 66, w: 196, h: 68 },
+    flow: { cx: 112, cy: 120, w: 180, h: 68 },
+    radial: { cx: 136, cy: 88, w: 182, h: 64 },
+  },
+  p2: {
+    tree: { cx: 505, cy: 66, w: 196, h: 68 },
+    flow: { cx: 112, cy: 278, w: 180, h: 68 },
+    radial: { cx: 136, cy: 312, w: 182, h: 64 },
+  },
+  c0: {
+    tree: { cx: 360, cy: 186, w: 200, h: 68 },
+    flow: { cx: 360, cy: 199, w: 186, h: 70 },
+    radial: { cx: 360, cy: 200, w: 184, h: 68 },
+  },
+  c1: {
+    tree: { cx: 138, cy: 316, w: 176, h: 66 },
+    flow: { cx: 606, cy: 82, w: 180, h: 64 },
+    radial: { cx: 584, cy: 88, w: 176, h: 64 },
+  },
+  c2: {
+    tree: { cx: 360, cy: 316, w: 176, h: 66 },
+    flow: { cx: 606, cy: 199, w: 180, h: 64 },
+    radial: { cx: 584, cy: 312, w: 176, h: 64 },
+  },
+  l1: {
+    tree: { cx: 582, cy: 316, w: 176, h: 66 },
+    flow: { cx: 606, cy: 316, w: 180, h: 64 },
+    radial: { cx: 360, cy: 336, w: 176, h: 60 },
+  },
+};
 
 interface DemoScenario {
   id: string;
@@ -69,8 +87,8 @@ interface DemoScenario {
   projectTitle: string;
   question: string;
   strategy: string;
-  nodes: DemoNode[];
-  edges: DemoEdge[];
+  nodes: DemoGraphNode[];
+  edges: DemoGraphEdge[];
   paragraphs: Array<{ text: string; cite: "S1" | "S2"; page: string }>;
   sources: Record<"S1" | "S2", { title: string; meta: string }>;
 }
@@ -87,73 +105,62 @@ const DEMOS: DemoScenario[] = [
       {
         id: "p1",
         type: "Paper",
-        title: "Meadows et al. (2018)",
-        sub: "Astrobiology · M-dwarf O₂",
-        x: "3%",
-        y: "12%",
-        width: "168px",
+        title: "Meadows et al. · M-dwarf O₂",
+        sub: "Astrobiology journal",
+        year: 2018,
         citation: "S1",
         note: "Catalogs photochemical pathways that accumulate abiotic O₂ without life.",
+        pos: SHARED_POS.p1,
       },
       {
         id: "p2",
         type: "Paper",
-        title: "Madhusudhan et al. (2023)",
-        sub: "ApJL · K2-18b NIRSpec",
-        x: "3%",
-        y: "58%",
-        width: "168px",
+        title: "Madhusudhan et al. · K2-18b",
+        sub: "ApJL NIRSpec retrieval",
+        year: 2023,
         citation: "S2",
         note: "Reports CH₄ and CO₂ detections in a temperate sub-Neptune atmosphere.",
+        pos: SHARED_POS.p2,
       },
       {
         id: "c0",
-        type: "Concept",
+        type: "Model",
         title: "O₂ / CH₄ Disequilibrium",
-        sub: "Biosignature pair",
-        x: "36%",
-        y: "37%",
-        width: "180px",
-        focal: true,
+        sub: "Core biosignature pair",
         note: "Coexistence of oxidized and reduced gases signals sustained surface flux.",
+        pos: SHARED_POS.c0,
       },
       {
         id: "c1",
-        type: "Concept",
-        title: "JWST Transmission",
-        sub: "NIRSpec G395H",
-        x: "71%",
-        y: "12%",
-        width: "164px",
-        note: "Infrared transmission spectroscopy probes 2.8–5.2 µm absorption bands.",
+        type: "Dataset",
+        title: "JWST NIRSpec G395H",
+        sub: "2.8–5.2 µm spectra",
+        note: "Infrared transmission spectroscopy probes absorption bands across transits.",
+        pos: SHARED_POS.c1,
       },
       {
         id: "c2",
-        type: "Concept",
-        title: "False Positives",
-        sub: "CO₂ photolysis",
-        x: "71%",
-        y: "58%",
-        width: "164px",
-        note: "Abiotic UV photolysis can generate O₂ when non-condensable gases are scarce.",
+        type: "Finding",
+        title: "CH₄ + CO₂ detected",
+        sub: "Stronger paired context",
+        note: "Paired gases reduce ambiguity compared to single-molecule detections.",
+        pos: SHARED_POS.c2,
       },
       {
         id: "l1",
         type: "Limitation",
-        title: "Haze & stellar contamination",
-        sub: "Primary retrieval confounder",
-        x: "35%",
-        y: "76%",
-        width: "194px",
+        title: "Haze & starspot bias",
+        sub: "Retrieval confounder",
         note: "Starspots and high-altitude hazes mute weak atmospheric features.",
+        pos: SHARED_POS.l1,
       },
     ],
     edges: [
-      { d: "M 185 84 L 305 142", from: "p1", to: "c0", label: "EVALUATES", lx: 210, ly: 96, lw: 66 },
-      { d: "M 185 242 L 305 178", from: "p2", to: "c0", label: "OBSERVES", lx: 208, ly: 198, lw: 68 },
-      { d: "M 360 142 L 475 84", from: "c0", to: "c1", label: "MEASURED", lx: 388, ly: 96, lw: 66 },
-      { d: "M 360 178 L 475 242", from: "c0", to: "c2", label: "CONFOUNDS", lx: 384, ly: 198, lw: 78, warn: true },
-      { d: "M 330 194 L 330 264", from: "c0", to: "l1", label: "LIMITED BY", lx: 292, ly: 222, lw: 76 },
+      { from: "p1", to: "c0", label: "evaluates", color: "#1E6B6B" },
+      { from: "p2", to: "c0", label: "observes", color: "#1E6B6B" },
+      { from: "c0", to: "c1", label: "measured on", color: "#B45309" },
+      { from: "c0", to: "c2", label: "reports", color: "#16A34A", dashed: true },
+      { from: "c0", to: "l1", label: "limited by", color: "#DC2626", dashed: true },
     ],
     paragraphs: [
       {
@@ -169,11 +176,11 @@ const DEMOS: DemoScenario[] = [
     ],
     sources: {
       S1: {
-        title: "Meadows et al. (2018) — Astrobiology",
+        title: "Meadows et al. (2018) · Astrobiology",
         meta: 'Source excerpt · p. 4, Sec 3.2 "Photochemical O₂ False Positives"',
       },
       S2: {
-        title: "Madhusudhan et al. (2023) — ApJL",
+        title: "Madhusudhan et al. (2023) · ApJL",
         meta: 'Source excerpt · p. 11, "NIRSpec G395H Retrieval"',
       },
     },
@@ -189,73 +196,62 @@ const DEMOS: DemoScenario[] = [
       {
         id: "p1",
         type: "Paper",
-        title: "Klinzing et al. (2019)",
+        title: "Klinzing et al. · Systems",
         sub: "Nature Neuroscience",
-        x: "3%",
-        y: "12%",
-        width: "168px",
+        year: 2019,
         citation: "S1",
         note: "Synthesizes active systems consolidation across NREM sleep stages.",
+        pos: SHARED_POS.p1,
       },
       {
         id: "p2",
         type: "Paper",
-        title: "Hu et al. (2020)",
-        sub: "Psych. Bulletin · TMR",
-        x: "3%",
-        y: "58%",
-        width: "168px",
+        title: "Hu et al. · TMR Review",
+        sub: "Psychological Bulletin",
+        year: 2020,
         citation: "S2",
         note: "Meta-analysis of targeted memory reactivation cues during slow-wave sleep.",
+        pos: SHARED_POS.p2,
       },
       {
         id: "c0",
-        type: "Concept",
+        type: "Model",
         title: "Spindle–Ripple Coupling",
         sub: "NREM phase-locking",
-        x: "36%",
-        y: "37%",
-        width: "180px",
-        focal: true,
         note: "Precise phase alignment enables memory replay to reach neocortical circuits.",
+        pos: SHARED_POS.c0,
       },
       {
         id: "c1",
-        type: "Concept",
-        title: "Auditory PTAS",
-        sub: "Closed-loop EEG",
-        x: "71%",
-        y: "12%",
-        width: "164px",
+        type: "Dataset",
+        title: "Closed-loop EEG Cohorts",
+        sub: "Auditory PTAS trials",
         note: "Phase-targeted tones amplify slow waves and evoke K-complexes.",
+        pos: SHARED_POS.c1,
       },
       {
         id: "c2",
-        type: "Concept",
-        title: "Episodic Recall",
-        sub: "Delayed retention",
-        x: "71%",
-        y: "58%",
-        width: "164px",
+        type: "Finding",
+        title: "Higher episodic recall",
+        sub: "Up-state cueing gain",
         note: "Declarative accuracy rises most when stimulation matches up-states.",
+        pos: SHARED_POS.c2,
       },
       {
         id: "l1",
         type: "Limitation",
-        title: "Recovery sleep asymmetry",
-        sub: "Partial episodic recovery",
-        x: "35%",
-        y: "76%",
-        width: "194px",
+        title: "Uneven sleep recovery",
+        sub: "2-night gap remains",
         note: "Connectivity can recover faster than episodic recall after deprivation.",
+        pos: SHARED_POS.l1,
       },
     ],
     edges: [
-      { d: "M 185 84 L 305 142", from: "p1", to: "c0", label: "MODELS", lx: 214, ly: 96, lw: 58 },
-      { d: "M 185 242 L 305 178", from: "p2", to: "c0", label: "TESTS", lx: 216, ly: 198, lw: 52 },
-      { d: "M 360 142 L 475 84", from: "c0", to: "c1", label: "MODULATED", lx: 384, ly: 96, lw: 72 },
-      { d: "M 360 178 L 475 242", from: "c0", to: "c2", label: "BOOSTS", lx: 392, ly: 198, lw: 58 },
-      { d: "M 330 194 L 330 264", from: "c0", to: "l1", label: "CAVEAT", lx: 298, ly: 222, lw: 64, warn: true },
+      { from: "p1", to: "c0", label: "models", color: "#1E6B6B" },
+      { from: "p2", to: "c0", label: "evaluates", color: "#1E6B6B" },
+      { from: "c0", to: "c1", label: "tested on", color: "#B45309" },
+      { from: "c0", to: "c2", label: "boosts", color: "#16A34A", dashed: true },
+      { from: "c0", to: "l1", label: "caveat", color: "#DC2626", dashed: true },
     ],
     paragraphs: [
       {
@@ -271,11 +267,11 @@ const DEMOS: DemoScenario[] = [
     ],
     sources: {
       S1: {
-        title: "Klinzing, Niethard & Born (2019) — Nat. Neurosci.",
+        title: "Klinzing, Niethard & Born (2019) · Nat. Neurosci.",
         meta: 'Source excerpt · p. 6, "Triple Phase-Coupling Dynamics"',
       },
       S2: {
-        title: "Hu et al. (2020) — Psychological Bulletin",
+        title: "Hu et al. (2020) · Psychological Bulletin",
         meta: 'Source excerpt · p. 14, "TMR Meta-Analysis Moderators"',
       },
     },
@@ -291,73 +287,62 @@ const DEMOS: DemoScenario[] = [
       {
         id: "p1",
         type: "Paper",
-        title: "QA-GraphRAG (2026)",
-        sub: "Query-adaptive routing",
-        x: "3%",
-        y: "12%",
-        width: "168px",
+        title: "QA-GraphRAG · Adaptive",
+        sub: "Plug-and-play routing",
+        year: 2026,
         citation: "S1",
         note: "Scores query complexity before invoking expensive graph hops.",
+        pos: SHARED_POS.p1,
       },
       {
         id: "p2",
         type: "Paper",
-        title: "F-GraphRAG (2026)",
-        sub: "Fine-grained facts",
-        x: "3%",
-        y: "58%",
-        width: "168px",
+        title: "F-GraphRAG · Fine Facts",
+        sub: "Attribute preservation",
+        year: 2026,
         citation: "S2",
         note: "Preserves exact dates, quantities, and attribute triples during indexing.",
+        pos: SHARED_POS.p2,
       },
       {
         id: "c0",
-        type: "Concept",
+        type: "Model",
         title: "Complexity Router",
-        sub: "Cost vs. recall",
-        x: "36%",
-        y: "37%",
-        width: "180px",
-        focal: true,
+        sub: "Cost vs. recall gating",
         note: "Dispatches simple lookups to BM25/vector and relational chains to BFS.",
+        pos: SHARED_POS.c0,
       },
       {
         id: "c1",
-        type: "Concept",
-        title: "BM25F + Vector",
+        type: "Dataset",
+        title: "BM25F + Vector Index",
         sub: "Hybrid first pass",
-        x: "71%",
-        y: "12%",
-        width: "164px",
         note: "Catches exact identifiers, DOIs, and semantic paraphrases together.",
+        pos: SHARED_POS.c1,
       },
       {
         id: "c2",
-        type: "Concept",
-        title: "Triple Compression",
-        sub: "Lossy extraction",
-        x: "71%",
-        y: "58%",
-        width: "164px",
-        note: "Over-summarizing triples can drop quantitative bounds and qualifiers.",
+        type: "Finding",
+        title: "Fewer lost qualifiers",
+        sub: "Verbatim chunk anchors",
+        note: "Keeping raw source chunks alongside triples retains exact quantities.",
+        pos: SHARED_POS.c2,
       },
       {
         id: "l1",
         type: "Limitation",
-        title: "Latency on large graphs",
-        sub: "Indexing & hop budget",
-        x: "35%",
-        y: "76%",
-        width: "194px",
+        title: "Multi-hop latency",
+        sub: "Large graph hop budget",
         note: "Unbounded traversal hurts response speed without adaptive gating.",
+        pos: SHARED_POS.l1,
       },
     ],
     edges: [
-      { d: "M 185 84 L 305 142", from: "p1", to: "c0", label: "ROUTES", lx: 214, ly: 96, lw: 58 },
-      { d: "M 185 242 L 305 178", from: "p2", to: "c0", label: "PRESERVES", lx: 204, ly: 198, lw: 72 },
-      { d: "M 360 142 L 475 84", from: "c0", to: "c1", label: "FIRST PASS", lx: 384, ly: 96, lw: 72 },
-      { d: "M 360 178 L 475 242", from: "c0", to: "c2", label: "GUARDS", lx: 392, ly: 198, lw: 58 },
-      { d: "M 330 194 L 330 264", from: "c0", to: "l1", label: "TRADEOFF", lx: 294, ly: 222, lw: 70, warn: true },
+      { from: "p1", to: "c0", label: "routes", color: "#1E6B6B" },
+      { from: "p2", to: "c0", label: "preserves", color: "#1E6B6B" },
+      { from: "c0", to: "c1", label: "uses", color: "#B45309" },
+      { from: "c0", to: "c2", label: "reports", color: "#16A34A", dashed: true },
+      { from: "c0", to: "l1", label: "tradeoff", color: "#DC2626", dashed: true },
     ],
     paragraphs: [
       {
@@ -373,11 +358,11 @@ const DEMOS: DemoScenario[] = [
     ],
     sources: {
       S1: {
-        title: "QA-GraphRAG (2026) — Indexed Workspace Abstract",
+        title: "QA-GraphRAG (2026) · Indexed Abstract",
         meta: 'Source excerpt · p. 3, "Query-Adaptive Retrieval Gating"',
       },
       S2: {
-        title: "F-GraphRAG (2026) — Indexed Workspace Abstract",
+        title: "F-GraphRAG (2026) · Indexed Abstract",
         meta: 'Source excerpt · p. 8, "Preserving Fine-Grained Facts"',
       },
     },
@@ -393,17 +378,19 @@ const WORKFLOW_STAGES = [
     body: "Query five open scholarly indexes in parallel with DOI deduplication, or drop private PDFs for PyMuPDF extraction and isolated indexing.",
     tools: ["OpenAlex", "Crossref", "Europe PMC", "Semantic Scholar", "arXiv", "PyMuPDF"],
     routes: "Discover Papers · Research Library",
-    previewLabel: "Quality-weighted BM25F ranking filters out non-peer-reviewed blog posts and deduplicates DOIs automatically.",
+    previewLabel:
+      "Quality-weighted BM25F ranking filters out non-peer-reviewed blog posts and deduplicates DOIs automatically.",
   },
   {
     stage: "02",
     short: "Map the Graph",
     title: "Map the Knowledge Graph",
     icon: GitFork,
-    body: "Drag cards to organize your thesis, resize findings to read verbatim text, connect ideas visually, and keep custom edits across rebuilds.",
-    tools: ["Drag & resize", "Connect handles", "Read full toggle", "Undo (Ctrl+Z)", "Full-screen mode"],
+    body: "Drag cards to organize your thesis, switch between Tree, Flow, Radial, and Network layouts, resize findings, and keep edits across rebuilds.",
+    tools: ["4 auto layouts", "Drag & resize", "Connect handles", "Undo (Ctrl+Z)", "Full-screen mode"],
     routes: "Knowledge Graph · Ego-Network Focus",
-    previewLabel: "Paper titles render in full while Findings & Limitations expand cleanly in place or persist at your preferred width.",
+    previewLabel:
+      "Paper titles render in full while Findings & Limitations expand cleanly in place or persist at your preferred width.",
   },
   {
     stage: "03",
@@ -413,7 +400,8 @@ const WORKFLOW_STAGES = [
     body: "Interrogate selected papers or an entire project via Adaptive GraphRAG, draft literature reviews, and build side-by-side comparison matrices.",
     tools: ["Adaptive GraphRAG", "Clickable [S#] citations", "Draft reviews", "Comparison matrix"],
     routes: "Research Chat · Reviews · Compare",
-    previewLabel: "Every [S#] citation links straight to the verified source paper and page excerpt, never fabricated references.",
+    previewLabel:
+      "Every [S#] citation links straight to the verified source paper and page excerpt, never fabricated references.",
   },
   {
     stage: "04",
@@ -423,7 +411,8 @@ const WORKFLOW_STAGES = [
     body: "Move from under-explored intersections to editable hypotheses, structured study protocols, a readable Deep Audit brief, and clean exports.",
     tools: ["Research Gaps", "Hypotheses", "Study Planner", "Deep Audit", "PDF · MD · CSV · JSON"],
     routes: "Discovery Pipeline · Reports",
-    previewLabel: "Publication-grade PDF exports use clean typography, section rules, callouts, and page numbers, ready to share.",
+    previewLabel:
+      "Publication-grade PDF exports use clean typography, section rules, callouts, and page numbers, ready to share.",
   },
 ];
 
@@ -466,7 +455,6 @@ export function LandingPage() {
   const demo = DEMOS.find((d) => d.id === demoId) || DEMOS[0];
   const stage = WORKFLOW_STAGES[activeStageIdx];
 
-  // Rotate discipline pill gracefully
   useEffect(() => {
     const id = setInterval(() => {
       setDisciplineIdx((i) => (i + 1) % DISCIPLINES.length);
@@ -474,7 +462,6 @@ export function LandingPage() {
     return () => clearInterval(id);
   }, []);
 
-  // Subtle scroll-flatten perspective on the floating hero preview card
   useEffect(() => {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
@@ -505,17 +492,6 @@ export function LandingPage() {
     setMouse({ x: px, y: py, dx: (px - 50) * 0.25, dy: (py - 50) * 0.25 });
   };
 
-  const connectedToFocus = new Set<string>();
-  if (focusedNodeId) {
-    connectedToFocus.add(focusedNodeId);
-    for (const edge of demo.edges) {
-      if (edge.from === focusedNodeId || edge.to === focusedNodeId) {
-        connectedToFocus.add(edge.from);
-        connectedToFocus.add(edge.to);
-      }
-    }
-  }
-
   const focusedNode = demo.nodes.find((n) => n.id === focusedNodeId) || null;
 
   const switchDemo = (nextId: string) => {
@@ -539,7 +515,6 @@ export function LandingPage() {
         onMouseMove={handleHeroMouseMove}
         className="relative overflow-hidden bg-accent text-surface"
       >
-        {/* Subtle cursor-following atmospheric glow */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-500"
@@ -547,12 +522,10 @@ export function LandingPage() {
             background: `radial-gradient(580px circle at ${mouse.x}% ${mouse.y}%, rgba(92, 179, 179, 0.22), rgba(28, 61, 90, 0) 68%)`,
           }}
         />
-        {/* Crisp architectural coordinate grid */}
         <div aria-hidden="true" className="gm-hero-grid pointer-events-none absolute inset-0" />
 
-        {/* Parallax Living Constellation SVG */}
         <svg
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-40 transition-transform duration-300 ease-out"
+          className="pointer-events-none absolute inset-0 hidden h-full w-full opacity-40 transition-transform duration-300 ease-out sm:block"
           style={{ transform: `translate3d(${-mouse.dx}px, ${-mouse.dy}px, 0)` }}
           viewBox="0 0 1440 640"
           fill="none"
@@ -614,7 +587,7 @@ export function LandingPage() {
         </svg>
 
         <header className="relative z-10 border-b border-surface/15 backdrop-blur-sm">
-          <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6 lg:px-10">
+          <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-10">
             <Link to="/" className="transition-transform duration-150 hover:scale-[1.02]">
               <BrandMark inverted />
             </Link>
@@ -643,20 +616,20 @@ export function LandingPage() {
               </a>
             </nav>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               {user ? (
                 <Link
                   to="/dashboard"
-                  className="gm-btn-shimmer group inline-flex h-9 items-center gap-2 rounded-md bg-paper px-4 text-sm font-medium text-accent transition-all hover:bg-surface"
+                  className="gm-btn-shimmer group inline-flex h-8 items-center gap-1.5 rounded-md bg-paper px-3 text-xs font-medium text-accent transition-all hover:bg-surface sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
                 >
                   Open workspace
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 sm:h-4 sm:w-4" />
                 </Link>
               ) : (
                 <>
                   <Link
                     to="/login"
-                    className="inline-flex h-9 items-center justify-center rounded-md border border-surface/25 px-3.5 text-sm font-medium text-surface transition-colors hover:bg-surface/10"
+                    className="inline-flex h-8 items-center justify-center rounded-md border border-surface/25 px-3 text-xs font-medium text-surface transition-colors hover:bg-surface/10 sm:h-9 sm:px-3.5 sm:text-sm"
                   >
                     Sign in
                   </Link>
@@ -672,18 +645,18 @@ export function LandingPage() {
           </div>
         </header>
 
-        <section className="relative z-10 mx-auto max-w-[1280px] px-6 pb-44 pt-12 sm:pb-52 sm:pt-16 lg:px-10">
+        <section className="relative z-10 mx-auto max-w-[1280px] px-4 pb-28 pt-10 sm:px-6 sm:pb-48 sm:pt-16 lg:px-10">
           <div className="mx-auto max-w-[840px] text-center">
             <Reveal delay={0} direction="down">
-              <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-teal-bright/30 bg-surface/10 px-3.5 py-1 backdrop-blur-sm">
-                <span className="h-1.5 w-1.5 rounded-full bg-teal-bright animate-pulse" />
-                <span className="font-mono text-[10.5px] font-medium uppercase tracking-widest text-teal-bright">
-                  Research Intelligence Workspace
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-teal-bright/30 bg-surface/10 px-3 py-1 backdrop-blur-sm sm:px-3.5">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal-bright" />
+                <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-teal-bright sm:text-[10.5px]">
+                  Research Intelligence
                 </span>
-                <span className="text-surface/30">·</span>
+                <span className="hidden text-surface/30 sm:inline">·</span>
                 <span
                   key={disciplineIdx}
-                  className="gm-page-enter min-w-[108px] text-left font-mono text-[10.5px] font-medium text-graph-node"
+                  className="gm-page-enter hidden min-w-[108px] text-left font-mono text-[10.5px] font-medium text-graph-node sm:inline"
                 >
                   {DISCIPLINES[disciplineIdx]}
                 </span>
@@ -691,13 +664,13 @@ export function LandingPage() {
             </Reveal>
 
             <Reveal delay={90} direction="up">
-              <h1 className="mt-5 font-serif text-4xl font-semibold leading-[1.12] tracking-tight text-surface sm:text-[52px]">
+              <h1 className="mt-5 font-serif text-[30px] font-semibold leading-[1.15] tracking-tight text-surface sm:text-[46px] lg:text-[52px]">
                 From a research topic to a connected understanding of existing literature.
               </h1>
             </Reveal>
 
             <Reveal delay={170} direction="up">
-              <p className="mx-auto mt-5 max-w-[660px] text-base leading-relaxed text-graph-node/90 sm:text-[17px]">
+              <p className="mx-auto mt-4 max-w-[660px] text-[15px] leading-relaxed text-graph-node/90 sm:mt-5 sm:text-[17px]">
                 GraphMind unifies parallel scholarly discovery and your private uploaded PDFs with an
                 inspectable, editable knowledge graph and citation-grounded GraphRAG, built for
                 students, PhD scholars, academics, and R&amp;D teams.
@@ -705,11 +678,11 @@ export function LandingPage() {
             </Reveal>
 
             <Reveal delay={250} direction="up">
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                <Link to={user ? "/dashboard" : "/register"}>
+              <div className="mt-7 flex flex-col items-stretch justify-center gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                <Link to={user ? "/dashboard" : "/register"} className="sm:w-auto">
                   <Button
                     size="lg"
-                    className="gm-btn-shimmer group bg-paper text-accent shadow-lg hover:bg-surface"
+                    className="gm-btn-shimmer group w-full bg-paper text-accent shadow-lg hover:bg-surface sm:w-auto"
                   >
                     {user ? "Go to dashboard" : "Create research workspace"}
                     <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
@@ -734,7 +707,7 @@ export function LandingPage() {
         <section
           ref={previewRef}
           id="preview"
-          className="relative z-20 mx-auto -mt-32 max-w-[1280px] px-6 pb-16 sm:-mt-36 lg:px-10"
+          className="relative z-20 mx-auto -mt-16 max-w-[1280px] px-4 pb-12 sm:-mt-32 sm:px-6 sm:pb-16 lg:-mt-36 lg:px-10"
           style={{ perspective: "1400px" }}
         >
           <div
@@ -744,20 +717,19 @@ export function LandingPage() {
               transformOrigin: "50% 0%",
             }}
           >
-            {/* Preview Chrome with Interactive Domain Switcher */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-paper px-5 py-3">
-              <div className="flex flex-wrap items-center gap-2.5">
+            {/* Preview Chrome */}
+            <div className="flex flex-col gap-2.5 border-b border-line bg-paper px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
                   Interactive Preview
                 </span>
-                <span className="text-line">|</span>
-                <div className="inline-flex rounded-md border border-line bg-surface p-0.5">
+                <div className="inline-flex max-w-full overflow-x-auto rounded-md border border-line bg-surface p-0.5">
                   {DEMOS.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => switchDemo(item.id)}
-                      className={`rounded px-2.5 py-1 text-xs font-medium transition-all duration-150 ${
+                      className={`shrink-0 rounded px-2.5 py-1 text-xs font-medium transition-all duration-150 ${
                         demo.id === item.id
                           ? "bg-accent text-surface shadow-sm"
                           : "text-ink-muted hover:text-ink"
@@ -768,18 +740,26 @@ export function LandingPage() {
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-xs text-ink-muted">
+              <div className="hidden flex-wrap items-center gap-3 text-[11px] text-ink-muted sm:flex sm:gap-4 sm:text-xs">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-accent" />
-                  Papers
+                  <span className="h-2 w-2 rounded-full bg-[#1C3D5A]" />
+                  Paper
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-teal" />
-                  Concepts
+                  <span className="h-2 w-2 rounded-full bg-[#1E6B6B]" />
+                  Model
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-amber-ink" />
-                  Limitations
+                  <span className="h-2 w-2 rounded-full bg-[#B45309]" />
+                  Dataset
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+                  Finding
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#DC2626]" />
+                  Limitation
                 </span>
               </div>
             </div>
@@ -789,185 +769,36 @@ export function LandingPage() {
               key={demo.id}
               className="gm-page-enter grid divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0"
             >
-              {/* Left: Clickable Mini Knowledge Graph */}
-              <div className="bg-paper p-5 sm:p-6 lg:col-span-7">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
-                    {demo.projectTitle}
-                  </span>
-                  <span className="rounded border border-line bg-surface px-2 py-0.5 font-mono text-[10.5px] text-ink-muted">
-                    {focusedNodeId ? "Click canvas or node to reset" : "Click any node to focus"}
-                  </span>
-                </div>
+              {/* Left: Real GraphMind-styled Knowledge Graph Demo */}
+              <div className="bg-paper p-4 sm:p-6 lg:col-span-7">
+                <p className="mb-3 font-mono text-[10.5px] font-medium uppercase tracking-wider text-ink-subtle sm:text-[11px]">
+                  {demo.projectTitle}
+                </p>
 
-                <div className="mt-4 overflow-x-auto">
-                  <div
-                    onClick={() => {
-                      setFocusedNodeId(null);
-                      setActiveCite(null);
-                    }}
-                    className="relative h-[346px] min-w-[600px] cursor-pointer rounded-lg border border-line bg-paper"
-                  >
-                    <svg
-                      className="pointer-events-none absolute inset-0 h-full w-full"
-                      viewBox="0 0 640 340"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      aria-label={`Interactive ${demo.tab} knowledge graph preview`}
-                    >
-                      <defs>
-                        <pattern
-                          id="gm-dot-grid-live"
-                          width="24"
-                          height="24"
-                          patternUnits="userSpaceOnUse"
-                        >
-                          <circle cx="1" cy="1" r="1" fill="#DEDBD3" />
-                        </pattern>
-                      </defs>
-                      <rect width="640" height="340" fill="url(#gm-dot-grid-live)" />
-                      {demo.edges.map((edge) => {
-                        const isActive =
-                          !focusedNodeId ||
-                          edge.from === focusedNodeId ||
-                          edge.to === focusedNodeId;
-                        const highlight =
-                          focusedNodeId &&
-                          (edge.from === focusedNodeId || edge.to === focusedNodeId);
-                        return (
-                          <g
-                            key={`${edge.from}-${edge.to}`}
-                            style={{
-                              opacity: isActive ? 1 : 0.16,
-                              transition: "opacity 220ms ease",
-                            }}
-                          >
-                            <path
-                              d={edge.d}
-                              stroke={edge.warn ? "#D97706" : highlight ? "#1E6B6B" : "#9AC0CE"}
-                              strokeWidth={highlight ? 2.4 : 1.5}
-                              className={edge.warn || highlight ? "gm-dash-flow" : undefined}
-                            />
-                            <rect
-                              x={edge.lx}
-                              y={edge.ly}
-                              width={edge.lw}
-                              height="18"
-                              rx="3"
-                              fill="#FAF9F7"
-                              stroke={highlight ? "#1E6B6B" : "#E4E2DC"}
-                            />
-                            <text
-                              x={edge.lx + edge.lw / 2}
-                              y={edge.ly + 12}
-                              textAnchor="middle"
-                              fill={edge.warn ? "#92400E" : highlight ? "#1E6B6B" : "#525D6E"}
-                              fontFamily="IBM Plex Mono, monospace"
-                              fontSize="9"
-                            >
-                              {edge.label}
-                            </text>
-                          </g>
-                        );
-                      })}
-                    </svg>
-
-                    {demo.nodes.map((node) => {
-                      const isPaper = node.type === "Paper";
-                      const isLim = node.type === "Limitation";
-                      const isSelected = focusedNodeId === node.id;
-                      const dimmed = Boolean(focusedNodeId && !connectedToFocus.has(node.id));
-                      return (
-                        <button
-                          key={node.id}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setFocusedNodeId((cur) => (cur === node.id ? null : node.id));
-                            if (node.citation) pulseCite(node.citation);
-                          }}
-                          style={{
-                            left: node.x,
-                            top: node.y,
-                            width: node.width,
-                            opacity: dimmed ? 0.28 : 1,
-                          }}
-                          className={`absolute rounded-md border p-2.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-                            isSelected
-                              ? "z-10 border-teal ring-2 ring-teal/30 shadow-md"
-                              : isLim
-                                ? "border-amber-ink/30 bg-amber-soft/70"
-                                : node.focal
-                                  ? "border-teal bg-surface shadow-hairline"
-                                  : isPaper
-                                    ? "border-accent/25 bg-accent text-surface shadow-sm"
-                                    : "border-line bg-surface shadow-hairline"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className={`font-mono text-[9.5px] font-medium uppercase tracking-wider ${
-                                isSelected && isPaper
-                                  ? "text-accent"
-                                  : isPaper
-                                    ? "text-teal-bright"
-                                    : isLim
-                                      ? "text-amber-ink"
-                                      : "text-teal"
-                              }`}
-                            >
-                              {node.type}
-                              {node.citation ? ` · [${node.citation}]` : ""}
-                            </span>
-                            <span
-                              className={`h-2 w-2 rounded-full ${
-                                isPaper
-                                  ? "bg-teal-bright"
-                                  : isLim
-                                    ? "bg-amber-ink"
-                                    : "bg-teal"
-                              }`}
-                            />
-                          </div>
-                          <p
-                            className={`mt-1 text-xs font-semibold leading-snug ${
-                              isSelected && isPaper
-                                ? "text-ink"
-                                : isPaper
-                                  ? "font-serif text-surface"
-                                  : node.focal
-                                    ? "font-serif text-[13px] text-ink"
-                                    : "text-ink"
-                            }`}
-                          >
-                            {node.title}
-                          </p>
-                          <p
-                            className={`mt-0.5 text-[10.5px] ${
-                              isSelected && isPaper
-                                ? "text-ink-muted"
-                                : isPaper
-                                  ? "text-graph-node/80"
-                                  : "text-ink-muted"
-                            }`}
-                          >
-                            {node.sub}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <LandingDemoGraph
+                  demoId={demo.tab}
+                  nodes={demo.nodes}
+                  edges={demo.edges}
+                  focusedNodeId={focusedNodeId}
+                  onSelectNode={(node) => {
+                    setFocusedNodeId((cur) => (cur === node.id ? null : node.id));
+                    if (node.citation) pulseCite(node.citation);
+                  }}
+                  onReset={() => {
+                    setFocusedNodeId(null);
+                    setActiveCite(null);
+                  }}
+                />
               </div>
 
               {/* Right: Grounded Adaptive GraphRAG Answer Card */}
-              <div className="flex flex-col justify-between bg-surface p-5 sm:p-6 lg:col-span-5">
+              <div className="flex flex-col justify-between bg-surface p-4 sm:p-6 lg:col-span-5">
                 <div>
-                  <div className="flex items-center justify-between border-b border-line pb-3">
-                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                  <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+                    <span className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-ink-subtle sm:text-[11px]">
                       Adaptive GraphRAG
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded border border-accent/20 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium text-accent">
+                    <span className="inline-flex items-center gap-1.5 rounded border border-accent/20 bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-medium text-accent sm:text-[11px]">
                       <span className="h-1.5 w-1.5 rounded-full bg-teal" />
                       {demo.strategy}
                     </span>
@@ -990,14 +821,14 @@ export function LandingPage() {
                     </div>
                   )}
 
-                  <div className="mt-4 space-y-3 text-[13.5px] leading-relaxed text-ink">
+                  <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-ink sm:text-[13.5px]">
                     {demo.paragraphs.map((p) => (
                       <p key={p.cite}>
                         {p.text}{" "}
                         <button
                           type="button"
                           onClick={() => pulseCite(p.cite)}
-                          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium transition-all ${
+                          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-medium transition-all sm:text-[11px] ${
                             activeCite === p.cite
                               ? "scale-105 border-teal bg-teal text-white shadow-sm"
                               : "border-teal/30 bg-teal-soft text-teal hover:bg-teal hover:text-white"
@@ -1024,7 +855,7 @@ export function LandingPage() {
                           : "border-line bg-paper"
                       }`}
                     >
-                      <span className="font-mono font-medium text-teal">[{key}]</span>
+                      <span className="shrink-0 font-mono font-medium text-teal">[{key}]</span>
                       <div className="min-w-0">
                         <p className="truncate font-medium text-ink">{demo.sources[key].title}</p>
                         <p className="truncate text-ink-muted">{demo.sources[key].meta}</p>
@@ -1040,15 +871,15 @@ export function LandingPage() {
         {/* Infinite Pause-on-Hover Scholarly Sources Marquee */}
         <section
           aria-label="Scholarly providers and retrieval engines"
-          className="gm-marquee overflow-hidden border-y border-line bg-surface py-5"
+          className="gm-marquee overflow-hidden border-y border-line bg-surface py-4 sm:py-5"
         >
-          <div className="gm-marquee-track items-center gap-10 pr-10">
+          <div className="gm-marquee-track items-center gap-8 pr-8 sm:gap-10 sm:pr-10">
             {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((label, idx) => (
               <span
                 key={`${label}-${idx}`}
-                className="inline-flex items-center gap-10 whitespace-nowrap"
+                className="inline-flex items-center gap-8 whitespace-nowrap sm:gap-10"
               >
-                <span className="font-serif text-[16px] font-medium tracking-tight text-ink">
+                <span className="font-serif text-[14px] font-medium tracking-tight text-ink sm:text-[16px]">
                   {label}
                 </span>
                 <span className="h-1.5 w-1.5 rounded-full bg-teal/50" aria-hidden="true" />
@@ -1058,19 +889,19 @@ export function LandingPage() {
         </section>
 
         {/* Interactive 4-Stage Workflow Stepper */}
-        <section id="workflow" className="mx-auto max-w-[1280px] px-6 py-16 lg:px-10 lg:py-24">
+        <section id="workflow" className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:px-10 lg:py-24">
           <Reveal>
             <div className="max-w-[660px]">
               <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-teal">
                 End-to-End Workflow
               </p>
-              <h2 className="mt-2 font-serif text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">
+              <h2 className="mt-2 font-serif text-2xl font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">
                 Structured from initial literature search to exportable research brief.
               </h2>
             </div>
           </Reveal>
 
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-3.5 sm:mt-10 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             {WORKFLOW_STAGES.map((item, idx) => {
               const Icon = item.icon;
               const active = idx === activeStageIdx;
@@ -1079,7 +910,7 @@ export function LandingPage() {
                   <button
                     type="button"
                     onClick={() => setActiveStageIdx(idx)}
-                    className={`group flex h-full w-full flex-col justify-between rounded-lg border p-5 text-left transition-all duration-200 hover:-translate-y-0.5 ${
+                    className={`group flex h-full w-full flex-col justify-between rounded-lg border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 sm:p-5 ${
                       active
                         ? "border-accent bg-accent text-surface shadow-md"
                         : "border-line bg-surface text-ink hover:border-accent/40 hover:shadow-sm"
@@ -1112,7 +943,7 @@ export function LandingPage() {
                       </p>
                     </div>
                     <div
-                      className={`mt-5 border-t pt-3 font-mono text-[10.5px] ${
+                      className={`mt-4 border-t pt-3 font-mono text-[10.5px] sm:mt-5 ${
                         active
                           ? "border-surface/15 text-teal-bright"
                           : "border-line text-ink-subtle"
@@ -1126,17 +957,16 @@ export function LandingPage() {
             })}
           </div>
 
-          {/* Live Stage Spotlight Panel */}
           <Reveal delay={140}>
             <div
               key={stage.stage}
-              className="gm-page-enter mt-5 flex flex-col justify-between gap-5 rounded-xl border border-line bg-surface p-6 sm:flex-row sm:items-center"
+              className="gm-page-enter mt-5 flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:gap-5 sm:p-6"
             >
               <div className="max-w-2xl">
                 <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-teal">
                   Active Stage · {stage.stage} / 04
                 </p>
-                <p className="mt-1.5 font-serif text-xl font-semibold text-ink">
+                <p className="mt-1.5 font-serif text-lg font-semibold text-ink sm:text-xl">
                   {stage.previewLabel}
                 </p>
               </div>
@@ -1144,7 +974,7 @@ export function LandingPage() {
                 {stage.tools.map((tool) => (
                   <span
                     key={tool}
-                    className="inline-flex items-center gap-1 rounded-full border border-teal/20 bg-teal-soft px-2.5 py-1 font-mono text-[11px] font-medium text-teal"
+                    className="inline-flex items-center gap-1 rounded-full border border-teal/20 bg-teal-soft px-2.5 py-1 font-mono text-[10.5px] font-medium text-teal sm:text-[11px]"
                   >
                     <Check className="h-3 w-3" />
                     {tool}
@@ -1157,13 +987,13 @@ export function LandingPage() {
 
         {/* Cursor-Spotlight Academic Rigor & Privacy Section */}
         <section id="rigor" className="border-t border-line bg-surface">
-          <div className="mx-auto max-w-[1280px] px-6 py-16 lg:px-10 lg:py-24">
-            <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
+          <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:px-10 lg:py-24">
+            <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
               <Reveal className="lg:col-span-5" direction="right">
                 <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-teal">
                   Academic Rigor &amp; Privacy
                 </p>
-                <h2 className="mt-2 font-serif text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-[34px]">
+                <h2 className="mt-2 font-serif text-2xl font-semibold leading-tight tracking-tight text-ink sm:text-[34px]">
                   Built for verifiable scholarship, not unattributed summaries.
                 </h2>
                 <p className="mt-4 text-sm leading-relaxed text-ink-muted">
@@ -1173,7 +1003,7 @@ export function LandingPage() {
                 </p>
               </Reveal>
 
-              <div className="grid gap-5 sm:grid-cols-2 lg:col-span-7">
+              <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:col-span-7">
                 {RIGOR_ITEMS.map((item, idx) => {
                   const Icon = item.icon;
                   return (
@@ -1192,25 +1022,25 @@ export function LandingPage() {
         </section>
 
         {/* Final Oxford Navy Monograph Call-to-Action Band */}
-        <section className="mx-auto max-w-[1280px] px-6 py-16 lg:px-10 lg:py-20">
+        <section className="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 sm:py-16 lg:px-10 lg:py-20">
           <Reveal direction="scale">
-            <div className="relative overflow-hidden rounded-2xl bg-accent px-8 py-14 text-center text-surface shadow-elevated sm:px-14">
+            <div className="relative overflow-hidden rounded-2xl bg-accent px-6 py-11 text-center text-surface shadow-elevated sm:px-14 sm:py-14">
               <div aria-hidden="true" className="gm-hero-grid pointer-events-none absolute inset-0" />
               <div className="relative z-10 mx-auto max-w-2xl">
                 <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-teal-bright">
                   Start your next literature map
                 </p>
-                <h2 className="mt-3 font-serif text-3xl font-semibold leading-tight sm:text-4xl">
+                <h2 className="mt-3 font-serif text-2xl font-semibold leading-tight sm:text-4xl">
                   Turn a stack of PDFs into a living map of ideas.
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-graph-node/85 sm:text-base">
                   Free workspace with five open scholarly APIs, private PDF storage, editable
                   knowledge graphs, and verifiable citations.
                 </p>
-                <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                <div className="mt-7 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                   <Link
                     to={user ? "/dashboard" : "/register"}
-                    className="gm-btn-shimmer group inline-flex h-10 items-center gap-2 rounded-md bg-paper px-5 text-sm font-medium text-accent transition-all hover:bg-surface"
+                    className="gm-btn-shimmer group inline-flex h-10 items-center justify-center gap-2 rounded-md bg-paper px-5 text-sm font-medium text-accent transition-all hover:bg-surface"
                   >
                     {user ? "Open workspace" : "Start exploring free"}
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -1228,9 +1058,8 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* Editorial Footer */}
       <footer className="border-t border-line bg-paper">
-        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-6 py-8 sm:flex-row sm:items-center lg:px-10">
+        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 py-8 sm:flex-row sm:items-center sm:px-6 lg:px-10">
           <div className="flex flex-wrap items-center gap-2.5">
             <BrandMark />
             <span className="text-xs text-ink-subtle">·</span>
@@ -1240,7 +1069,7 @@ export function LandingPage() {
           </div>
 
           <nav
-            className="flex flex-wrap items-center gap-6 text-xs font-medium text-ink-muted"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-ink-muted sm:gap-6"
             aria-label="Footer"
           >
             <a href="#preview" className="transition-colors hover:text-ink">

@@ -216,6 +216,9 @@ export function ComparePage() {
             </div>
           ))}
 
+          <p className="font-mono text-[10.5px] text-ink-subtle sm:hidden">
+            Swipe sideways to compare all papers →
+          </p>
           <Card className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-left text-xs">
               <thead>
