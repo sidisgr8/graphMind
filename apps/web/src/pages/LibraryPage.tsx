@@ -135,7 +135,7 @@ export function LibraryPage() {
   return (
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 border-b border-line pb-5 sm:flex-row sm:items-end">
-        <div>
+        <div className="min-w-0 max-w-xl">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-serif text-[28px] font-semibold leading-tight tracking-tight text-ink">
               Research Library
@@ -151,7 +151,7 @@ export function LibraryPage() {
             citations.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <input
             ref={fileInputRef}
             type="file"

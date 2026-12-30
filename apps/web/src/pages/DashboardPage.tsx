@@ -47,7 +47,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-8">
       <header className="flex flex-col justify-between gap-4 border-b border-line pb-6 sm:flex-row sm:items-end">
-        <div>
+        <div className="min-w-0 max-w-xl">
           <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-teal">
             Research Workspace
           </p>
@@ -60,7 +60,7 @@ export function DashboardPage() {
               : "Continue mapping literature, inspecting provenance graphs, or drafting your next study plan."}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:flex-nowrap">
           <Link to="/discover">
             <Button variant="secondary">
               <Compass className="h-4 w-4 text-ink-muted" />
