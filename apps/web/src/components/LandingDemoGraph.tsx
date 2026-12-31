@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, CircleDot, GitFork, Rows3 } from "lucide-react";
+import { CircleDot, GitFork, Rows3 } from "lucide-react";
 import { NODE_PALETTE } from "@/components/graph/GraphEntityNode";
 
 export type DemoNodeType = "Paper" | "Model" | "Dataset" | "Finding" | "Limitation";
@@ -133,10 +133,10 @@ export function LandingDemoGraph({
 
   return (
     <div className="space-y-3">
-      {/* Mini Graph Toolbar matching the real GraphPage */}
+      {/* Graph toolbar — always controls the live canvas below */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
-          className="hidden items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5 sm:inline-flex"
+          className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5"
           role="group"
           aria-label="Preview graph layout"
         >
@@ -161,26 +161,50 @@ export function LandingDemoGraph({
         </div>
 
         <span className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle sm:ml-auto">
-          {focusedNodeId ? "Click canvas to reset" : "Tap any card to focus"}
+          {focusedNodeId ? "Click canvas to reset" : "Click any node to focus"}
         </span>
       </div>
 
-      {/* Desktop / Tablet: True React-Flow-style Dotted Canvas with Exact Anchor Edges */}
-      <div
-        onClick={onReset}
-        className="relative hidden aspect-[720/400] w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-[#FAF9F7] md:block"
-        style={{
-          backgroundImage: "radial-gradient(#D8D5CC 1.1px, transparent 1.1px)",
-          backgroundSize: "18px 18px",
-        }}
-        aria-label={`Interactive ${demoId} knowledge graph preview`}
-      >
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full"
-          viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
-          preserveAspectRatio="none"
-          aria-hidden="true"
+      {/* Real branching knowledge graph at ALL viewport widths (smooth swipe on very narrow phones) */}
+      <div className="gm-thin-scroll -mx-1 overflow-x-auto px-1 pb-1 sm:mx-0 sm:overflow-visible sm:px-0 sm:pb-0">
+        <div
+          onClick={onReset}
+          className="relative aspect-[720/400] min-w-[600px] cursor-pointer overflow-hidden rounded-lg border border-line bg-[#FAF9F7] sm:min-w-0"
+          style={{
+            backgroundImage: "radial-gradient(#D8D5CC 1.1px, transparent 1.1px)",
+            backgroundSize: "18px 18px",
+          }}
+          aria-label={`Interactive ${demoId} knowledge graph preview`}
         >
+          <svg
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {computedEdges.map((edge) => {
+              const active =
+                !focusedNodeId || edge.from === focusedNodeId || edge.to === focusedNodeId;
+              const highlight =
+                Boolean(focusedNodeId) &&
+                (edge.from === focusedNodeId || edge.to === focusedNodeId);
+              return (
+                <path
+                  key={`${edge.from}-${edge.to}-${layout}`}
+                  d={edge.d}
+                  fill="none"
+                  stroke={edge.color}
+                  strokeWidth={highlight ? 2.4 : 1.65}
+                  strokeDasharray={edge.dashed ? "5 4" : undefined}
+                  opacity={active ? (highlight ? 1 : 0.72) : 0.14}
+                  className={highlight && edge.dashed ? "gm-dash-flow" : undefined}
+                  style={{ transition: "opacity 220ms ease, stroke-width 200ms ease" }}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Crisp HTML Edge Labels anchored to the exact midpoint */}
           {computedEdges.map((edge) => {
             const active =
               !focusedNodeId || edge.from === focusedNodeId || edge.to === focusedNodeId;
@@ -188,190 +212,106 @@ export function LandingDemoGraph({
               Boolean(focusedNodeId) &&
               (edge.from === focusedNodeId || edge.to === focusedNodeId);
             return (
-              <path
-                key={`${edge.from}-${edge.to}-${layout}`}
-                d={edge.d}
-                fill="none"
-                stroke={edge.color}
-                strokeWidth={highlight ? 2.4 : 1.65}
-                strokeDasharray={edge.dashed ? "5 4" : undefined}
-                opacity={active ? (highlight ? 1 : 0.72) : 0.14}
-                className={highlight && edge.dashed ? "gm-dash-flow" : undefined}
-                style={{ transition: "opacity 220ms ease, stroke-width 200ms ease" }}
-              />
+              <span
+                key={`lbl-${edge.from}-${edge.to}-${layout}`}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border bg-surface/95 px-2 py-0.5 font-mono text-[8.5px] font-medium shadow-sm transition-all duration-300"
+                style={{
+                  left: `${(edge.mx / CANVAS_W) * 100}%`,
+                  top: `${(edge.my / CANVAS_H) * 100}%`,
+                  borderColor: highlight ? edge.color : "#E4E2DC",
+                  color: edge.color,
+                  opacity: active ? 1 : 0.16,
+                }}
+              >
+                {edge.label}
+              </span>
             );
           })}
-        </svg>
 
-        {/* Crisp HTML Edge Labels anchored to the exact midpoint */}
-        {computedEdges.map((edge) => {
-          const active =
-            !focusedNodeId || edge.from === focusedNodeId || edge.to === focusedNodeId;
-          const highlight =
-            Boolean(focusedNodeId) &&
-            (edge.from === focusedNodeId || edge.to === focusedNodeId);
-          return (
-            <span
-              key={`lbl-${edge.from}-${edge.to}-${layout}`}
-              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border bg-surface/95 px-2 py-0.5 font-mono text-[8.5px] font-medium shadow-sm transition-all duration-300"
-              style={{
-                left: `${(edge.mx / CANVAS_W) * 100}%`,
-                top: `${(edge.my / CANVAS_H) * 100}%`,
-                borderColor: highlight ? edge.color : "#E4E2DC",
-                color: edge.color,
-                opacity: active ? 1 : 0.16,
-              }}
-            >
-              {edge.label}
-            </span>
-          );
-        })}
-
-        {/* Real GraphEntityNode-styled Cards */}
-        {nodes.map((node) => {
-          const palette = NODE_PALETTE[node.type] || NODE_PALETTE.Topic;
-          const isPaper = node.type === "Paper";
-          const p = node.pos[layout];
-          const isSelected = focusedNodeId === node.id;
-          const dimmed = Boolean(focusedNodeId && !connected.has(node.id));
-          return (
-            <button
-              key={node.id}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectNode(node);
-              }}
-              style={{
-                left: `${(p.cx / CANVAS_W) * 100}%`,
-                top: `${(p.cy / CANVAS_H) * 100}%`,
-                width: `${(p.w / CANVAS_W) * 100}%`,
-                backgroundColor: palette.bg,
-                borderColor: isSelected ? "#1E6B6B" : palette.border,
-                opacity: dimmed ? 0.28 : 1,
-              }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border px-2.5 py-2 text-left transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:shadow-md ${
-                isSelected
-                  ? "z-20 ring-2 ring-teal/35 shadow-lg"
-                  : isPaper
-                    ? "z-10 shadow-sm"
-                    : "z-10 shadow-[0_2px_8px_rgba(19,24,32,0.05)]"
-              }`}
-            >
-              {/* Decorative connection dots mimicking React Flow handles */}
-              <span
-                aria-hidden="true"
-                className="absolute left-1/2 top-0 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white"
-                style={{ backgroundColor: palette.accent }}
-              />
-              <span
-                aria-hidden="true"
-                className="absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-white"
-                style={{ backgroundColor: palette.accent }}
-              />
-
-              <div className="flex items-center justify-between gap-1">
-                <span
-                  className="rounded px-1.5 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-wider"
-                  style={{ backgroundColor: palette.pillBg, color: palette.pillText }}
-                >
-                  {node.type}
-                  {node.citation ? ` · ${node.citation}` : ""}
-                </span>
-                {node.year && (
-                  <span className="font-mono text-[8.5px] text-white/75">{node.year}</span>
-                )}
-              </div>
-              <p
-                className={`mt-1 line-clamp-2 text-[11px] font-semibold leading-snug ${
-                  isPaper ? "font-serif text-white" : "text-ink"
-                }`}
-              >
-                {node.title}
-              </p>
-              <p
-                className={`mt-0.5 truncate text-[9.5px] ${
-                  isPaper ? "text-white/75" : "text-ink-muted"
-                }`}
-              >
-                {node.sub}
-              </p>
-            </button>
-          );
-        })}
-
-        {/* Quiet MiniMap-style corner badge */}
-        <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-md border border-line bg-surface/90 px-2 py-1 font-mono text-[8.5px] text-ink-subtle backdrop-blur-sm">
-          <span className="h-1.5 w-1.5 rounded-full bg-teal" />
-          {nodes.length} nodes · {edges.length} links
-        </div>
-      </div>
-
-      {/* Phone (< md): Clean vertical interactive card flow (no tiny cramped canvas!) */}
-      <div className="space-y-2 md:hidden">
-        {nodes.map((node, i) => {
-          const palette = NODE_PALETTE[node.type] || NODE_PALETTE.Topic;
-          const isPaper = node.type === "Paper";
-          const isSelected = focusedNodeId === node.id;
-          const edgeOut = edges.find((e) => e.from === node.id);
-          return (
-            <div key={node.id}>
+          {/* Real GraphEntityNode-styled Cards */}
+          {nodes.map((node) => {
+            const palette = NODE_PALETTE[node.type] || NODE_PALETTE.Topic;
+            const isPaper = node.type === "Paper";
+            const p = node.pos[layout];
+            const isSelected = focusedNodeId === node.id;
+            const dimmed = Boolean(focusedNodeId && !connected.has(node.id));
+            return (
               <button
+                key={node.id}
                 type="button"
-                onClick={() => onSelectNode(node)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectNode(node);
+                }}
                 style={{
+                  left: `${(p.cx / CANVAS_W) * 100}%`,
+                  top: `${(p.cy / CANVAS_H) * 100}%`,
+                  width: `${(p.w / CANVAS_W) * 100}%`,
                   backgroundColor: palette.bg,
                   borderColor: isSelected ? "#1E6B6B" : palette.border,
+                  opacity: dimmed ? 0.28 : 1,
                 }}
-                className={`w-full rounded-lg border p-3 text-left transition-all active:scale-[0.99] ${
-                  isSelected ? "ring-2 ring-teal/35 shadow-md" : "shadow-sm"
+                className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border px-2.5 py-2 text-left transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:shadow-md ${
+                  isSelected
+                    ? "z-20 ring-2 ring-teal/35 shadow-lg"
+                    : isPaper
+                      ? "z-10 shadow-sm"
+                      : "z-10 shadow-[0_2px_8px_rgba(19,24,32,0.05)]"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                {/* Decorative connection dots mimicking React Flow handles */}
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1/2 top-0 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white"
+                  style={{ backgroundColor: palette.accent }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-white"
+                  style={{ backgroundColor: palette.accent }}
+                />
+
+                <div className="flex items-center justify-between gap-1">
                   <span
-                    className="rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider"
+                    className="rounded px-1.5 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-wider"
                     style={{ backgroundColor: palette.pillBg, color: palette.pillText }}
                   >
                     {node.type}
-                    {node.citation ? ` · [${node.citation}]` : ""}
+                    {node.citation ? ` · ${node.citation}` : ""}
                   </span>
-                  {node.year ? (
-                    <span className="font-mono text-[10px] text-white/75">{node.year}</span>
-                  ) : (
-                    <ArrowRight
-                      className={`h-3 w-3 ${isPaper ? "text-white/60" : "text-ink-subtle"}`}
-                    />
+                  {node.year && (
+                    <span className="font-mono text-[8.5px] text-white/75">{node.year}</span>
                   )}
                 </div>
                 <p
-                  className={`mt-1.5 text-sm font-semibold leading-snug ${
+                  className={`mt-1 line-clamp-2 text-[11px] font-semibold leading-snug ${
                     isPaper ? "font-serif text-white" : "text-ink"
                   }`}
                 >
                   {node.title}
                 </p>
-                <p className={`mt-0.5 text-xs ${isPaper ? "text-white/80" : "text-ink-muted"}`}>
-                  {isSelected ? node.note : node.sub}
+                <p
+                  className={`mt-0.5 truncate text-[9.5px] ${
+                    isPaper ? "text-white/75" : "text-ink-muted"
+                  }`}
+                >
+                  {node.sub}
                 </p>
               </button>
-              {edgeOut && i < nodes.length - 1 && (
-                <div className="flex items-center gap-2 py-1 pl-4">
-                  <span
-                    className="h-3.5 w-0.5 rounded-full"
-                    style={{ backgroundColor: edgeOut.color, opacity: 0.6 }}
-                  />
-                  <span
-                    className="font-mono text-[9px] font-medium uppercase tracking-wider"
-                    style={{ color: edgeOut.color }}
-                  >
-                    {edgeOut.label}
-                  </span>
-                </div>
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+
+          {/* Quiet MiniMap-style corner badge */}
+          <div className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-md border border-line bg-surface/90 px-2 py-1 font-mono text-[8.5px] text-ink-subtle backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal" />
+            {nodes.length} nodes · {edges.length} links
+          </div>
+        </div>
       </div>
+
+      <p className="font-mono text-[10px] text-ink-subtle sm:hidden">
+        Swipe sideways to explore the graph →
+      </p>
     </div>
   );
 }
