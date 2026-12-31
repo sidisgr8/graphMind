@@ -132,7 +132,7 @@ export function LandingDemoGraph({
   );
 
   return (
-    <div className="space-y-3">
+    <div className="w-full min-w-0 space-y-3">
       {/* Graph toolbar — always controls the live canvas below */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
@@ -165,11 +165,11 @@ export function LandingDemoGraph({
         </span>
       </div>
 
-      {/* Real branching knowledge graph at ALL viewport widths (smooth swipe on very narrow phones) */}
-      <div className="gm-thin-scroll -mx-1 overflow-x-auto px-1 pb-1 sm:mx-0 sm:overflow-visible sm:px-0 sm:pb-0">
+      {/* Real branching knowledge graph at ALL viewport widths (clean bordered horizontal pan on narrow phones) */}
+      <div className="gm-thin-scroll w-full max-w-full overflow-x-auto rounded-lg border border-line bg-[#FAF9F7] sm:overflow-visible">
         <div
           onClick={onReset}
-          className="relative aspect-[720/400] min-w-[600px] cursor-pointer overflow-hidden rounded-lg border border-line bg-[#FAF9F7] sm:min-w-0"
+          className="relative aspect-[720/400] min-w-[600px] cursor-pointer overflow-hidden sm:min-w-0 sm:rounded-lg"
           style={{
             backgroundImage: "radial-gradient(#D8D5CC 1.1px, transparent 1.1px)",
             backgroundSize: "18px 18px",

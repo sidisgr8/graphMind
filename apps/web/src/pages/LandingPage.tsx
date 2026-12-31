@@ -767,10 +767,10 @@ export function LandingPage() {
             {/* Split Live View */}
             <div
               key={demo.id}
-              className="gm-page-enter grid divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0"
+              className="gm-page-enter grid grid-cols-1 divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0"
             >
               {/* Left: Real GraphMind-styled Knowledge Graph Demo */}
-              <div className="bg-paper p-4 sm:p-6 lg:col-span-7">
+              <div className="min-w-0 bg-paper p-4 sm:p-6 lg:col-span-7">
                 <p className="mb-3 font-mono text-[10.5px] font-medium uppercase tracking-wider text-ink-subtle sm:text-[11px]">
                   {demo.projectTitle}
                 </p>
@@ -792,9 +792,9 @@ export function LandingPage() {
               </div>
 
               {/* Right: Grounded Adaptive GraphRAG Answer Card */}
-              <div className="flex flex-col justify-between bg-surface p-4 sm:p-6 lg:col-span-5">
-                <div>
-                  <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="flex min-w-0 flex-col justify-between bg-surface p-4 sm:p-6 lg:col-span-5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                     <span className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-ink-subtle sm:text-[11px]">
                       Adaptive GraphRAG
                     </span>
